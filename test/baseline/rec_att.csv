@@ -1,0 +1,86 @@
+rc|0
+varlist|id st ttre coh w g t x y yc dose y3 dose0 y2 keep90 cg
+scalar|df_r|+1.2a00000000000X+007
+scalar|N|+1.2c00000000000X+00a
+scalar|Nclus|+1.2c00000000000X+007
+scalar|ll|-1.9e2f26965145fX+00a
+scalar|ll_0|-1.bc72317b8b26fX+00a
+scalar|r2|+1.95ae8b388af35X-001
+scalar|r2adj|+1.8498c7c200320X-001
+scalar|r2_within|+1.762a10dfa0665X-003
+scalar|r2_withinadj|+1.69338fa4257baX-003
+scalar|F|+1.f57fddec45a40X+003
+scalar|rmse|+1.098b3a9c893f2X+000
+scalar|rss|+1.15dd4a89ad4e3X+00a
+scalar|N_dropped|+0.0000000000000X-3ff
+scalar|N_clust|+1.2c00000000000X+007
+scalar|level|+1.7c00000000000X+006
+scalar|wdid_fcncell|+1.8000000000000X+004
+macro|wdid_replayv|3
+macro|wdid_esrel|-1
+macro|wdid_espre|0
+macro|wdid_cetype|dydx
+macro|wdid_fcol|1
+macro|wdid_estimands|att att_it att_i att_itime
+macro|wdid_vcespec|cluster(id)
+macro|vcetype|Robust
+macro|vce|cluster
+macro|clustvar|id
+macro|wdid_vcvstate|analytic-diagonal
+macro|estimate_type|pooled_reference_period
+macro|cmd|wooldid
+macro|cmdline|wooldid y coh t ttre, att att_it att_i att_itime cluster(id) fe(id)
+macro|properties|b V
+macro|depvar|y
+matnames|b|1x4|y1|main_att main_att_it main_att_i main_att_itime
+mat|b|1|1|+1.b5b7f4b132d16X+000
+mat|b|1|2|+1.b5ef8fb8bd260X+000
+mat|b|1|3|+1.ba4b61500c734X+000
+mat|b|1|4|+1.ba4b61500c734X+000
+matnames|V|4x4|main_att main_att_it main_att_i main_att_itime|main_att main_att_it main_att_i main_att_itime
+mat|V|1|1|+1.c1a389306a136X-006
+mat|V|1|2|+0.0000000000000X-3ff
+mat|V|1|3|+0.0000000000000X-3ff
+mat|V|1|4|+0.0000000000000X-3ff
+mat|V|2|1|+0.0000000000000X-3ff
+mat|V|2|2|+1.c04f3c11df0f7X-006
+mat|V|2|3|+0.0000000000000X-3ff
+mat|V|2|4|+0.0000000000000X-3ff
+mat|V|3|1|+0.0000000000000X-3ff
+mat|V|3|2|+0.0000000000000X-3ff
+mat|V|3|3|+1.b4fdc2e0d2fe9X-006
+mat|V|3|4|+0.0000000000000X-3ff
+mat|V|4|1|+0.0000000000000X-3ff
+mat|V|4|2|+0.0000000000000X-3ff
+mat|V|4|3|+0.0000000000000X-3ff
+mat|V|4|4|+1.b4fdc2e0d2fe9X-006
+matnames|wdidmainresults|4x7|main:att main:att_it main:att_i main:att_itime|estimate se t p lb95 ub95 relyr
+mat|wdidmainresults|1|1|+1.b5b7f4b132d16X+000
+mat|wdidmainresults|1|2|+1.53466764539dcX-003
+mat|wdidmainresults|1|3|+1.4a47d573e9930X+003
+mat|wdidmainresults|1|4|+1.a1bcf7ff15dafX-03e
+mat|wdidmainresults|1|5|+1.61eac666adeb4X+000
+mat|wdidmainresults|1|6|+1.04c2917ddbdbcX+001
+mat|wdidmainresults|1|7|+1.0000000000000X+3ff
+mat|wdidmainresults|2|1|+1.b5ef8fb8bd260X+000
+mat|wdidmainresults|2|2|+1.52c5ebf2b386bX-003
+mat|wdidmainresults|2|3|+1.4aef1d503ce15X+003
+mat|wdidmainresults|2|4|+1.7102761d64cfdX-03e
+mat|wdidmainresults|2|5|+1.62421dabddf70X+000
+mat|wdidmainresults|2|6|+1.04ce80e2ce2a8X+001
+mat|wdidmainresults|2|7|+1.0000000000000X+3ff
+mat|wdidmainresults|3|1|+1.ba4b61500c734X+000
+mat|wdidmainresults|3|2|+1.4e7828ce63421X-003
+mat|wdidmainresults|3|3|+1.528744f06bf9dX+003
+mat|wdidmainresults|3|4|+1.5c4ffce6194d2X-040
+mat|wdidmainresults|3|5|+1.67ae125bea514X+000
+mat|wdidmainresults|3|6|+1.06745822174aaX+001
+mat|wdidmainresults|3|7|+1.0000000000000X+3ff
+mat|wdidmainresults|4|1|+1.ba4b61500c734X+000
+mat|wdidmainresults|4|2|+1.4e7828ce63421X-003
+mat|wdidmainresults|4|3|+1.528744f06bf9dX+003
+mat|wdidmainresults|4|4|+1.5c4ffce6194d2X-040
+mat|wdidmainresults|4|5|+1.67ae125bea514X+000
+mat|wdidmainresults|4|6|+1.06745822174aaX+001
+mat|wdidmainresults|4|7|+1.0000000000000X+3ff
+files|

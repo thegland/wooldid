@@ -1,0 +1,34 @@
+# Regenerable test outputs — never commit run artifacts.
+# Battery/suite run directories (each holds %21x dumps from one run):
+run_*/
+# Comprehensive-suite run outputs (dumps, logs, reports):
+suite/out/
+# Stata batch transcripts and scratch logs:
+*.log
+# Log-scrape sentinel artifacts written by the targeted test_*.do suites:
+cfxlat_*.txt
+cfxtok_*.txt
+esfsup_*.txt
+fn_*.txt
+gt_*.txt
+ptpd_*.txt
+ptpr_*.txt
+ri_*.txt
+ri2_*.txt
+sgdom_*.txt
+sgsp_*.txt
+vald_*.txt
+w3f_*.txt
+# Plot outputs from test_fastnose.do:
+fnplot_ES*
+# Stata SMCL transcripts and graph files written by the targeted test_*.do suites
+# (nothing tracked in this repo is .smcl or .gph, so these are always run artifacts):
+*.smcl
+*.gph
+# Scratch datasets/transcripts test_randinf3.do and the L6-L9 probes of test_cfxlat.do write into test/:
+ri3_*
+l6probe_*
+l7probe_*
+l8probe_*
+.DS_Store
+l9probe_*

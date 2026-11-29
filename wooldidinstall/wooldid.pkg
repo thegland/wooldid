@@ -4,20 +4,43 @@ d wooldid: Estimation of Difference-in-Differences Treatment Effects with Stagge
 d
 d Author: Thomas A. Hegland, Agency for Healthcare Research and Quality, thomas.hegland@ahrq.hhs.gov
 d
-d wooldid offers a set of tools for implementing difference-in-differences style analyses with staggered treatment onset using the two-way fixed effects approach proposed in Wooldridge (2021) and the high dimensional fixed effects estimators developed by Correia (2017). Features include estimation of various types of average treatment effects, comparison of treatment effects across subgroups, estimation of event study style estimates and related parallel trends assumption tests, and estimation of average and marginal treatment effects in the presence of a continuous treatment (or treatment intensity) variable [experimental]. This suite also can produce event study plots, histograms of treatment effects by cohort, and plots of treatment effects across the distribution of a specified continuous treatment variable. Options for inference include inference using standard analytic clustered standard errors, inference using standard errors on average treatment effects that account for sampling variation in covariates (unconditional standard errors), and Ibragimov and Muller (2010) style cluster-robust inference.
+d wooldid offers a set of tools for implementing difference-in-differences
+d style analyses with staggered treatment onset using the two-way fixed
+d effects approach proposed in Wooldridge (2025) and the high dimensional
+d fixed effects estimators developed by Correia (2017). Features include
+d estimation of various types of average treatment effects, comparison of
+d treatment effects across subgroups, estimation of event study style
+d estimates and related parallel trends assumption tests (including Roth
+d (2022) pre-trend power diagnostics via pretrendtest()), simultaneous
+d confidence bands for event studies, estimation of average and marginal
+d treatment effects in the presence of a continuous treatment (or
+d treatment intensity) variable [experimental], a table of cohort-period
+d (i-t) level effects, replay of stored results, and a fast
+d point-estimates-only mode. This suite also can produce event study
+d plots, histograms of treatment effects by cohort, and plots of treatment
+d effects across the distribution of a specified continuous treatment
+d variable. Options for inference include standard analytic clustered
+d standard errors, Ibragimov and Muller (2010) style cluster-robust
+d inference, randomization inference over the assignment of treatment
+d onset for settings with few treated clusters (randinf()), and cluster
+d bootstrap inference in both a resampling and a Bayesian (Dirichlet
+d reweighting) flavor (bootstrap()), with percentile, bias-corrected, and
+d bias-corrected and accelerated intervals, or intervals based on the
+d bootstrapped standard error.
 d
 d KW: difference-in-differences
 d KW: did
 d KW: twfe
 d KW: staggered
 d
-d Requires: STATA 16, reghdfe version 5.7.3, ftools
+d Requires: STATA 16, reghdfe version 5.7.3, ftools, gtools
 d
-d Optional packages: gtools, ppmlhdfe
+d Optional packages: ppmlhdfe
 d
-d Distribution-Date: 20240207
+d Distribution-Date: 20261128
 d
 
 f wooldid.ado
 f wooldid.sthlp
+f wooldid_agent_guide.md
 

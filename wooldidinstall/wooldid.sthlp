@@ -1,5 +1,6 @@
 {smcl}
 {* *! version 1.3 2024-07-31}{...}
+{* Version 1.4, 2026-11-28}{...}
 {vieweralsosee "reghdfe" "help reghdfe"}{...}
 {vieweralsosee "ftools" "help ftools"}{...}
 {vieweralsosee "ppmlhdfe" "help ppmlhdfe"}{...}
@@ -124,12 +125,11 @@ never-treated cohorts; cohorts treated before the sample begins are dropped. {p_
 {it:byTreated}, {it:byTtre}, {it:byCohort}, {it:byTime}  {p_end}
 
 {synopt : {help wooldid##controls:Controls and Fixed Effects:}} {opt control:s(fv varlist)}
-{opt fe(fv varlist)} {opt timetrend:s} {opt coarse:cohortcontrols(fv-required varlist)}
-{opt inter:activecontrols(varlist)} {p_end}
+{opt fe(fv varlist)} {opt timetrend:s}
+{opt woolc:ontrols(varlist[, noabsorb])} {p_end}
 
 {synopt : {help wooldid##technical:Technical Features:}}
 {opt update} {opt fast:nose} {opt regtol(+int)} {opt ccno:absorb}
-{opt ccc_absorb(varlist[numerical])}
 {opt nofastcollapse} {opt rseed(#)}  {opt ver:bose} {opt iteffects} {opt safety(off)}    {p_end}
 
 
@@ -824,39 +824,25 @@ normalized to 0 to estimate the time trend are chronologically adjacent. This op
 automatically include any time trends that are a function of any included continuous treatment
 variable.  {p_end}
 
-{phang}{opt coarse:cohortcontrols()}: Includes the specified controls as well as their interactions
-with all Tz_it dummies included in the model: one interaction with each
-cohort-time period for which a treatment effect is estimated (if {it:esfixedbaseperiod} is
-specified, every estimable treated cohort by relative time period effect). These interactions use
-versions of the controls that have been de-meaned within i-t cells (and set to 0 outside of treated,
-non-reference period i-t cells). The effect of these controls is partialled out from the
-reported treatment effects. Unlike simply specifying cohort by time period interactions with a given
-control, this pools the effect of the controls in the reference period and the control
-group. All coarse cohort controls must be specified using factor notation ("c." for continuous, "i."
-for categorical), so that {it:wooldid} knows how to interact them. {p_end}
-
-{phang}{opt inter:activecontrols()}: Includes the specified controls and their interactions with the
-Tz_it dummies, as in {it:coarsecohortcontrols()}, except rather than partialling out the effect of
-the controls, the treatment effects are permitted to vary linearly with the de-meaned controls. The
-stage 1 regression differs: the controls enter as i.t#c.X rather than pooled, their interactions
-with the Tz_it dummies use the controls de-meaned within cohort i rather than within i-t cells, and
-the controls are given without factor notation. In the stage 2 margins calculation, when treatment
-is turned on,
-{it:coarsecohortcontrols()} ignores the interaction between the i-t cell treatment dummies and these
-controls, whereas {it:interactivecontrols()} includes the interaction term as part of
-the ATT (etc.) calculation. Relative to {it:coarsecohortcontrols()}, this specification most closely
-mimics the approach to including covariates that appears in Wooldridge (2021). When using only one
-interactive control, ATTs
-should be similar to those obtained when specifying that variable as a continuous treatment variable
-and then separately including controls that interact it with time dummy variables. {p_end}
+{phang}{opt woolc:ontrols(controls[, noabsorb])}: Implements the specified controls
+following Wooldridge (2021). For each control {it:x} specified, includes: cohort {it:i} X {it:x}
+interaction terms, period {it:t} X {it:x} interaction terms, and interactions between the indicators
+for all non-reference-period cohort-period cells and a version of {it:x} that has been de-meaned
+within {it:i-t} cells. To speed estimation, by default, all of these terms are absorbed with the
+fixed effects in {it:reghdfe} (or {it:ppmlhdfe} under {it:poisson}), except that the {it:i-t-x}
+interactions are kept in the main regression when {it:makecfxplots} is specified or {it:subgroups()}
+splits {it:i-t} cells. If suboption {it:noabsorb} is specified, all are placed in the main
+regression statement, potentially resolving issues where these interaction terms force treatment
+effects to be dropped (arising in the presence of small cohorts, small periods, etc.). For greater
+fidelity to the Wooldridge approach, use non-time-varying controls and cohorts that represent
+treatment onset groups. {p_end}
 
 
 {pstd} {ul:Caution Regarding Continuous Treatment Variables and Controls:} If manually specifying
 additional controls as a function of a continuous treatment variable, do not include the
 continuous treatment variable itself among your controls, as this can adversely affect estimates
-produced in {it:wooldid}'s margins calculation stage; a control with identical values but a
-different variable name is okay. Such controls are best specified with {it:contreatcontrols(basic)},
-or any option other than {it:untreatedZero}. {p_end}
+produced in {it:wooldid}'s margins calculation stage. Such controls are best specified with
+{it:contreatcontrols(basic)}, or any option other than {it:untreatedZero}. {p_end}
 
 
 {marker technical}{...}
@@ -880,17 +866,11 @@ whenever using the commands {it:reghdfe} or {it:ppmlhdfe} to estimate the underl
 regression. Under certain conditions, this can improve estimation stability and avoid problems
 with variables being inappropriately dropped from the regression. {p_end}
 
-{phang}{opt ccc_absorb()}: An alternate version of coarsecohortcontrols() that admits only
-continuous variables and passes the controls to the {it:absorb()} statement when using
-a high dimensional fixed effects estimator. This is often less efficient than the alternative
-approach in terms of computation time, but can be important in terms of memory
-efficiency in the main regression or under certain other circumstances. {p_end}
-
 {phang}{opt nofastcollapse}: Forces all stage 2 margins calculations of treatment effects and
 standard errors to occur at the observation-level, rather than at the cohort-period (i-t) 
 level. This significantly slows estimation time, but may be necessary if the ATT and related
 estimands cannot be estimated just based on i-t level summaries. This occurs automatically when  
-{it:interactivecontrols()}, {it:contreatpoly()}, or controls with the continuous treatment variable
+{it:contreatpoly()} or controls with the continuous treatment variable
 inside them are specified. However, manually specifying this option may be necessary 
 in some cases.  {p_end}
 
@@ -1028,11 +1008,10 @@ showing cohort-i specific effects: {p_end}
 
 {p 10 10}   {cmd:wooldid y i t ttre, controls(controlvar1) fe(i.fe_bonus)}
 
-{phang}3) Conventional diff-in-diff, using coarse cohort controls and including cohort-specific time
+{phang}3) Conventional diff-in-diff with Wooldridge-style controls and cohort-specific time
 trends:{p_end}
 
-{p 10 10}   {cmd:wooldid y i t ttre,}{...}
-{cmd: coarsecohortcontrols(c.controlvar1 i.categoricalcontrolvar) timetrends }
+{p 10 10}   {cmd:wooldid y i t ttre, woolcontrols(controlvar1) timetrends}
 
 {phang}4) Event study with 3 pre-treatment and 3 post-treatment estimates using a fixed reference
 period and generating event study plots, as well as 
