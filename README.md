@@ -85,7 +85,7 @@ wooldid y i t ttre [if] [aw/pw=weights], options
 - controls(_fv varlist_) - specify control variables
 - fe(_fv varlist_) - specify additional fixed effects
 - timetrends - include cohort-specific time trends, and make adjustments to estimation process and identification checks to accommodate these trends
-- woolcontrols(_varlist_[, noabsorb]) - implements the specified controls following Wooldridge (2025): for each control x specified, includes cohort i X x interaction terms, period t X x interaction terms, and interactions between the indicators for all non-reference-period cohort-period cells and a version of x that has been de-meaned within i-t cells; if suboption noabsorb is specified, all are placed in the main regression statement
+- woolcontrols(_varlist_[, noabsorb]) - implements the specified controls following Wooldridge (2025): for each control x specified, includes cohort i X x interaction terms, period t X x interaction terms, and interactions between the indicators for all non-reference-period cohort-period cells and a version of x that has been de-meaned within i-t cells; if suboption noabsorb is specified, all are placed in the main regression statement. Requires coarse cohorts (many observations per cohort-period)
 
 ##### Supporting Features: 
 - poisson - switch to poisson estimation
