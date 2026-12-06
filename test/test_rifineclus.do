@@ -55,14 +55,15 @@ program define xok
 end
 
 * the refusal of a design that is none of the three. It is 263 characters, longer than the
-* 255-character log line, so a log is searched for it with Stata's line-wrap breaks ("> " at the
-* start of a continuation line) removed
+* 255-character log line, so a log is searched for it with its line breaks removed: Stata's
+* line-wrap breaks ("> " at the start of a continuation line) and the paragraph breaks of
+* wooldid's messages (a 4-column continuation, read as one space)
 local R15 "Error: for randomization inference, one of the following must hold: (1) the cluster variable is the cohort variable i, (2) all cohorts i are contained within clusters, or (3) clusters are contained within cohorts i and cohorts represent treatment onset groupings."
 cap program drop inlog
 program define inlog
   * c_local inlog_hit 1 when the text log `file' holds `text', else 0
   args file text
-  local hit = strpos(subinstr(subinstr(fileread("`file'"), char(13), "", .), char(10) + "> ", "", .), `"`text'"') > 0
+  local hit = strpos(subinstr(subinstr(subinstr(fileread("`file'"), char(13), "", .), char(10) + "> ", "", .), char(10) + "    ", " ", .), `"`text'"') > 0
   c_local inlog_hit `hit'
 end
 

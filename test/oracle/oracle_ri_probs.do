@@ -18,8 +18,10 @@
 *     closed form equals a plain dummy-variable regression (areg);
 *   - e(ri_p) and the printed p column equal the two-sided equal-tailed add-one p-value computed
 *     from the reference's own estimates at the hand-replayed assignments;
-*   - e(ri_ci) is "estimate minus the equal-tailed quantiles of the draws", left blank exactly for
-*     the rows whose central band of draws excludes 0 (the run-time caution states that rule);
+*   - e(ri_ci) is "estimate minus the k-th largest and k-th smallest draw", k = floor(a/2 (R + 1)),
+*     an endpoint whose draw ties the estimate exactly 0, left blank exactly for the rows whose
+*     central band of draws (the equal-tailed quantiles) excludes 0 (the run-time caution states
+*     that rule);
 *   - a row not summing to 1, a missing cluster group and a missing onset level are refused;
 *   - with clusters coarser than i (i = the unit, each unit inside one cluster) the same law, replay,
 *     estimates, p-values and intervals hold, nothing is rebuilt (e(ri_irebuilt) = 0), and the
@@ -219,17 +221,26 @@ real scalar op_q(real colvector s, real scalar pr)
     if (x == floor(x) & x >= 1) return((s[x] + s[min((x + 1, n))])/2)
     return(s[max((min((ceil(x), n)), 1))])
 }
-// shift interval: rows = estimate - upper quantile, estimate - lower quantile, lower q, upper q
+// shift interval: rows = estimate - the k-th largest draw, estimate - the k-th smallest draw (k =
+// floor(al (R + 1)), al (R + 1) within 1e-9 of a whole number counting as it; missing at k = 0; an
+// endpoint whose draw ties the estimate within 1e-12 of it, relative, is 0), then the equal-tailed lower
+// and upper quantiles, which decide whether the central band excludes 0
 real matrix op_ci(real matrix D, real rowvector b, real scalar level)
 {
-    real scalar j, al
+    real scalar j, al, n, k, x, tl
     real colvector s
     real matrix out
     al = (100 - level)/200; out = J(4, cols(D), .)
+    n = rows(D); x = al*(n + 1)
+    k = (abs(x - round(x)) < 1e-9 ? round(x) : floor(x))
     for (j = 1; j <= cols(D); j++) {
         s = sort(D[., j], 1)
         out[3, j] = op_q(s, al); out[4, j] = op_q(s, 1 - al)
-        out[1, j] = b[j] - out[4, j]; out[2, j] = b[j] - out[3, j]
+        if (k >= 1) {
+            tl = 1e-12*abs(b[j])
+            out[1, j] = (abs(s[n + 1 - k] - b[j]) <= tl ? 0 : b[j] - s[n + 1 - k])
+            out[2, j] = (abs(s[k] - b[j]) <= tl ? 0 : b[j] - s[k])
+        }
     }
     return(out)
 }
@@ -326,7 +337,7 @@ void op_checks(string scalar tg, real colvector cl, real matrix P, real rowvecto
     op_chk(tg + " shift intervals are blank exactly where the central 95% band of the draws excludes 0", all(blo :== blw), sprintf("blank in wooldid: %g rows; band excludes 0: %g rows", sum(blw), sum(blo)))
     if (sum(!blo :& !blw) > 0) d1 = op_maxd(select(cw, !blo :& !blw), select(ci[|1, 1 \ 2, m|], !blo :& !blw))
     else d1 = .
-    op_chk(tg + " e(ri_ci) = estimate minus the equal-tailed quantiles of the replayed draws (1e-9)", d1 < tol, sprintf("max abs diff %9.2e over %g non-blank rows", d1, sum(!blo :& !blw)))
+    op_chk(tg + " e(ri_ci) = estimate minus the k-th most extreme replayed draws (1e-9)", d1 < tol, sprintf("max abs diff %9.2e over %g non-blank rows", d1, sum(!blo :& !blw)))
 }
 // the frequency statistic must reject wrong keyings (run A).  Pmis: rows paired with clusters by the
 // position of the group in the spec; Pcol: columns paired with the levels in sorted order

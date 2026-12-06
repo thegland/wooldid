@@ -756,12 +756,13 @@ if _rc == 0 {
 }
 
 
-* G24 the bias-corrected endpoints follow bstat's order-statistic rule (integer n*p averages
-* the adjacent order statistics; the same p round-trip through normal(2*z0 + invnormal(p))
-* that bstat performs, floating-point noise included): with z0 = 0 the BC interval equals
-* bstat's e(ci_bc) exactly. Synthetic n = 40 draws 1..40, observed value 20.5 (z0 = 0), level
-* 95: bstat gives BC [2, 39.5] and percentile [1.5, 39.5]; a v[ceil(n*p)] rule would give
-* the BC upper endpoint as 39
+* G24 the bias-corrected endpoints follow the percentile interval's order-statistic rule
+* (integer n*p averages the adjacent order statistics), and the integer test allows for the
+* floating-point noise of the p round-trip through normal(2*z0 + invnormal(p)), so with z0 = 0
+* the BC interval equals the percentile interval exactly. Synthetic n = 40 draws 1..40,
+* observed value 20.5 (z0 = 0), level 95: percentile [1.5, 39.5] (bstat's too), and BC the
+* same [1.5, 39.5]. bstat's own BC is [2, 39.5]: its round-trip lands the lower p just off the
+* integer, so it takes order statistic 2 alone
 preserve
 clear
 qui set obs 40
@@ -773,23 +774,24 @@ restore
 mata: A = (1::40); st_matrix("G24_A", A); st_matrix("G24_OB", 20.5)
 tempname g24n g24p g24b g24pp g24bp g24z
 mata: wooldid_bootci("G24_A", "G24_OB", 95, "`g24n'", "`g24p'", "`g24b'", "`g24pp'", "`g24bp'", "`g24z'", .)
-if `g24z'[1,1] != 0 | `g24b'[1,1] != G24_BS_BC[1,1] | `g24b'[2,1] != G24_BS_BC[2,1] | `g24p'[1,1] != G24_BS_PC[1,1] | `g24p'[2,1] != G24_BS_PC[2,1] | G24_BS_BC[2,1] != 39.5 {
-  di as error "G24 FAIL: z0=" `g24z'[1,1] " BC=[" `g24b'[1,1] ", " `g24b'[2,1] "] vs bstat [" G24_BS_BC[1,1] ", " G24_BS_BC[2,1] "]; percentile=[" `g24p'[1,1] ", " `g24p'[2,1] "] vs bstat [" G24_BS_PC[1,1] ", " G24_BS_PC[2,1] "]"
+if `g24z'[1,1] != 0 | `g24b'[1,1] != 1.5 | `g24b'[2,1] != 39.5 | `g24b'[1,1] != `g24p'[1,1] | `g24b'[2,1] != `g24p'[2,1] | `g24p'[1,1] != G24_BS_PC[1,1] | `g24p'[2,1] != G24_BS_PC[2,1] {
+  di as error "G24 FAIL: z0=" `g24z'[1,1] " BC=[" `g24b'[1,1] ", " `g24b'[2,1] "] (want [1.5, 39.5], the percentile interval); percentile=[" `g24p'[1,1] ", " `g24p'[2,1] "] vs bstat [" G24_BS_PC[1,1] ", " G24_BS_PC[2,1] "]"
   global BOOTG_FAILS = ${BOOTG_FAILS} + 1
 }
 
-* G25 the header's method label: "Standard Errors: <mode text>, <cluster text>", which says
-* observation-level on an unclustered run and names the cluster on a clustered one, is the
-* posted e(wdid_vcespec), and carries no reps() (G37 holds the bayes pair). Nothing but the
-* subgroup joint-test lines prints after the tables of a clean subgroup run (G25d)
+* G25 the header's method label: "Standard Errors: <mode text>, <cluster text>, bootcitype(<type>)",
+* which says observation-level on an unclustered run and names the cluster on a clustered one;
+* the part before ", bootcitype(" is the posted e(wdid_vcespec), the type is e(boot_citype) (added
+* at display time; percentile by default), and it carries no reps() (G37 holds the bayes pair).
+* Nothing but the subgroup joint-test lines prints after the tables of a clean subgroup run (G25d)
 use `panel', clear
 bgcap boot_gates_g25.txt wooldid y unit t ttre, att bootstrap(standard) reps(10) rseed(7)
 chk 25 0 `bgrc'
-local g25h "Wooldid Estimation for Outcome: y; Standard Errors: bootstrap, observation-level"
+local g25h "Wooldid Estimation for Outcome: y; Standard Errors: bootstrap, observation-level, bootcitype(percentile)"
 mata: st_local("g25n", strofreal(sum(bg_outl("boot_gates_g25.txt") :== st_local("g25h")))); st_local("g25r", strofreal(bg_has("boot_gates_g25.txt", "reps(")))
 di "G25b unclustered: header lines `g25n' (want 1), vcespec [`e(wdid_vcespec)'], lines with reps( `g25r' (want 0)"
-if `g25n' != 1 | "`e(wdid_vcespec)'" != "bootstrap, observation-level" | `g25r' != 0 {
-  di as error "G25b FAIL: the header does not read 'Standard Errors: bootstrap, observation-level' (from e(wdid_vcespec), no reps()) on the unclustered run"
+if `g25n' != 1 | "`e(wdid_vcespec)'" != "bootstrap, observation-level" | "`e(boot_citype)'" != "percentile" | `g25r' != 0 {
+  di as error "G25b FAIL: the header does not read 'Standard Errors: bootstrap, observation-level, bootcitype(percentile)' (e(wdid_vcespec) plus e(boot_citype), no reps()) on the unclustered run"
   global BOOTG_FAILS = ${BOOTG_FAILS} + 1
 }
 cap erase boot_gates_g25.txt
@@ -807,11 +809,11 @@ if `g25tl' == 0 | `g25tn' != `g25tl' {
 }
 * the positive half of the label check: this run IS clustered, so the label must say so
 * (the label is keyed on e(wdid_vcespec); wooldid posts no e(clustvar))
-local g25h "Wooldid Estimation for Outcome: y; Standard Errors: cluster bootstrap, cluster(unit)"
+local g25h "Wooldid Estimation for Outcome: y; Standard Errors: cluster bootstrap, cluster(unit), bootcitype(percentile)"
 mata: st_local("g25n", strofreal(sum(bg_outl("boot_gates_g25b.txt") :== st_local("g25h")))); st_local("g25r", strofreal(bg_has("boot_gates_g25b.txt", "reps(")))
 di "G25e clustered: header lines `g25n' (want 1), vcespec [`e(wdid_vcespec)'], lines with reps( `g25r' (want 0)"
-if `g25n' != 1 | "`e(wdid_vcespec)'" != "cluster bootstrap, cluster(unit)" | `g25r' != 0 {
-  di as error "G25e FAIL: the header does not read 'Standard Errors: cluster bootstrap, cluster(unit)' (from e(wdid_vcespec), no reps()) on the clustered run"
+if `g25n' != 1 | "`e(wdid_vcespec)'" != "cluster bootstrap, cluster(unit)" | "`e(boot_citype)'" != "percentile" | `g25r' != 0 {
+  di as error "G25e FAIL: the header does not read 'Standard Errors: cluster bootstrap, cluster(unit), bootcitype(percentile)' (e(wdid_vcespec) plus e(boot_citype), no reps()) on the clustered run"
   global BOOTG_FAILS = ${BOOTG_FAILS} + 1
 }
 cap erase boot_gates_g25b.txt
@@ -960,7 +962,7 @@ qui log close bg
 chk 31 0 `g31rc'
 local g31rng `e(boot_rngstate)'
 local lg = fileread("boot_gates_g31.txt")
-if strlen("`g31rng'") < 100 | strpos(`"`lg'"', "projected for 8 replications)") == 0 {
+if strlen("`g31rng'") < 100 | strpos(`"`lg'"', "projected for 8 replicates)") == 0 {
   di as error "G31b FAIL: e(boot_rngstate) not posted or no runtime projection (rng length " strlen("`g31rng'") ")"
   global BOOTG_FAILS = ${BOOTG_FAILS} + 1
 }
@@ -1058,6 +1060,8 @@ local g32k : list posof "main_att" in g32cn
 local lg = fileread("boot_gates_g32.txt")
 local lg = subinstr(`"`lg'"', char(13), "", .)
 local lg = subinstr(`"`lg'"', char(10) + "> ", "", .)
+* messages are SMCL paragraphs that wrap between words with a 4-column continuation: rejoin those too
+local lg = subinstr(`"`lg'"', char(10) + "    ", " ", .)
 local g32caut = (length(`"`lg'"') - length(subinstr(`"`lg'"', "Caution: bootcitype(bca) not compatible with iteffects; iteffects results show bc intervals instead.", "", .))) / length("Caution: bootcitype(bca) not compatible with iteffects; iteffects results show bc intervals instead.") == 1
 local g32cfxc = strpos(`"`lg'"', "not compatible with makecfxplots") > 0
 * hand jackknife: drop each unit in turn, fastnose
@@ -1113,6 +1117,8 @@ foreach cm in `e(wdid_cfxmats)' {
 local lg = fileread("boot_gates_g32e.txt")
 local lg = subinstr(`"`lg'"', char(13), "", .)
 local lg = subinstr(`"`lg'"', char(10) + "> ", "", .)
+* messages are SMCL paragraphs that wrap between words with a 4-column continuation: rejoin those too
+local lg = subinstr(`"`lg'"', char(10) + "    ", " ", .)
 local g32en = (length(`"`lg'"') - length(subinstr(`"`lg'"', "Caution: bootcitype(bca) not compatible with makecfxplots; makecfxplots results show bc intervals instead.", "", .))) / length("Caution: bootcitype(bca) not compatible with makecfxplots; makecfxplots results show bc intervals instead.")
 local g32egt = strpos(`"`lg'"', "not compatible with iteffects") > 0
 di "G32e makecfxplots + bca: rc `g32erc', bc cfx twins `g32ecfx', makecfxplots caution printed `g32en' time(s), iteffects caution `g32egt'"
@@ -1263,20 +1269,21 @@ if `g35jk' > 2 | `g35cimiss' != 1 | `g35sd' >= . | `g35sd' != `g35sdbc' | `g35bl
 cap erase boot_gates_g35.txt
 
 * G37: the bayes header names the resampling unit, as the standard one does (G25):
-* "Standard Errors: Bayesian bootstrap, observation-level" unclustered and "Standard Errors:
-* Bayesian cluster bootstrap, cluster(unit)" clustered, each the posted e(wdid_vcespec), with
-* no reps(); neither label leaks into the other run's output
+* "Standard Errors: Bayesian bootstrap, observation-level, bootcitype(percentile)" unclustered and
+* "Standard Errors: Bayesian cluster bootstrap, cluster(unit), bootcitype(percentile)" clustered,
+* each the posted e(wdid_vcespec) followed by the e(boot_citype) label, with no reps(); neither
+* label leaks into the other run's output
 use `panel', clear
 bgcap boot_gates_g37.txt wooldid y unit t ttre, att bootstrap(bayes) reps(8) rseed(7)
 chk 37 0 `bgrc'
-local g37h "Wooldid Estimation for Outcome: y; Standard Errors: Bayesian bootstrap, observation-level"
+local g37h "Wooldid Estimation for Outcome: y; Standard Errors: Bayesian bootstrap, observation-level, bootcitype(percentile)"
 mata: st_local("g37a", strofreal(sum(bg_outl("boot_gates_g37.txt") :== st_local("g37h")))); st_local("g37b", strofreal(bg_has("boot_gates_g37.txt", "Bayesian cluster bootstrap"))); st_local("g37ra", strofreal(bg_has("boot_gates_g37.txt", "reps(")))
 local g37va `e(wdid_vcespec)'
 cap erase boot_gates_g37.txt
 use `panel', clear
 bgcap boot_gates_g37.txt wooldid y unit t ttre, att cluster(unit) bootstrap(bayes) reps(8) rseed(7)
 chk 37c 0 `bgrc'
-local g37h "Wooldid Estimation for Outcome: y; Standard Errors: Bayesian cluster bootstrap, cluster(unit)"
+local g37h "Wooldid Estimation for Outcome: y; Standard Errors: Bayesian cluster bootstrap, cluster(unit), bootcitype(percentile)"
 mata: st_local("g37c", strofreal(sum(bg_outl("boot_gates_g37.txt") :== st_local("g37h")))); st_local("g37d", strofreal(bg_has("boot_gates_g37.txt", "observation-level"))); st_local("g37rc", strofreal(bg_has("boot_gates_g37.txt", "reps(")))
 local g37vc `e(wdid_vcespec)'
 cap erase boot_gates_g37.txt
@@ -1319,14 +1326,14 @@ local g38rc `bgrc'
 chk 38b 0 `g38rc'
 local g38src `e(boot_save_rc)'
 local g38lg = fileread("boot_gates_g38.txt")
-if strpos(`"`g38lg'"', "Caution: bootsave(boot_gates_g38) could not produce the replication dataset") == 0 | "`g38src'" == "" | "`g38src'" == "0" {
+if strpos(`"`g38lg'"', "Caution: bootsave(boot_gates_g38) could not produce the replicate dataset") == 0 | "`g38src'" == "" | "`g38src'" == "0" {
   di as error "G38c FAIL: the failed write did not caution, or did not post e(boot_save_rc) (got `g38src')"
   global BOOTG_FAILS = ${BOOTG_FAILS} + 1
 }
 * G38g the caution prints below the result tables, with the run's other end-of-run cautions
 * rather than above the deferred display: it is in what prints after the last table row
 mata: st_local("g38t", bg_tail("boot_gates_g38.txt"))
-local g38pc = strpos(`"`g38t'"', "Caution: bootsave(boot_gates_g38) could not produce the replication dataset")
+local g38pc = strpos(`"`g38t'"', "Caution: bootsave(boot_gates_g38) could not produce the replicate dataset")
 if `g38pc' == 0 {
   di as error `"G38g FAIL: the failed-write caution does not print below the result tables (after the last table: [`g38t'])"'
   global BOOTG_FAILS = ${BOOTG_FAILS} + 1
@@ -1457,7 +1464,7 @@ foreach f in boot_gates_g42.dta boot_gates_g42p_ES_att.gph boot_gates_g42p_ES.dt
 bgcap boot_gates_g42.txt wooldid y unit t ttre, att cluster(unit) esprelength(1) espostlength(1) bootstrap(standard) reps(10) rseed(7) bootsave(boot_gates_g42) makeplots saveplots(boot_gates_g42p)
 local g42rc `bgrc'
 mata: st_local("g42t", bg_tail("boot_gates_g42.txt"))
-local g42ps = strpos(`"`g42t'"', "bootsave(): the replication draws were written to boot_gates_g42.dta")
+local g42ps = strpos(`"`g42t'"', "bootsave(): the replicate draws were written to boot_gates_g42.dta")
 if `g42rc' != 0 | `g42ps' == 0 {
   di as error `"G42a FAIL: the seed run (rc `g42rc') did not print the bootsave() success line below the result tables (after the last table: [`g42t'])"'
   global BOOTG_FAILS = ${BOOTG_FAILS} + 1
@@ -1491,7 +1498,7 @@ foreach f in boot_gates_g42.dta boot_gates_g42p_ES_att.gph boot_gates_g42p_ES.dt
 }
 
 * G42d: bootsave() with replace onto a file that does not exist: wooldid's own line
-* "bootsave(): the replication draws were written to <file>.dta." prints exactly once, and no
+* "bootsave(): the replicate draws were written to <file>.dta." prints exactly once, and no
 * output line holds "saved" or "not found" (Stata's own "(file ... not found)" and "file ...
 * saved" from the save inside wooldid no longer print)
 use `panel', clear
@@ -1500,7 +1507,7 @@ bgcap boot_gates_g42d.txt wooldid y unit t ttre, att cluster(unit) esprelength(1
 local g42drc `bgrc'
 cap confirm file boot_gates_g42d.dta
 local g42dex = (_rc == 0)
-mata: st_local("g42dn1", strofreal(bg_has("boot_gates_g42d.txt", "bootsave(): the replication draws were written to boot_gates_g42d.dta.")))
+mata: st_local("g42dn1", strofreal(bg_has("boot_gates_g42d.txt", "bootsave(): the replicate draws were written to boot_gates_g42d.dta.")))
 mata: st_local("g42dns", strofreal(bg_has("boot_gates_g42d.txt", "saved") + bg_has("boot_gates_g42d.txt", "not found")))
 if `g42drc' != 0 | `g42dn1' != 1 | `g42dns' != 0 | !`g42dex' {
   di as error "G42d FAIL: rc `g42drc'; bootsave() success line printed `g42dn1' time(s) (want 1); `g42dns' output line(s) hold saved/not found (want 0); file written `g42dex'"

@@ -17,12 +17,15 @@
 *     it found it and the diagnostics pass leaves c(rngstate) and c(sortrngstate); a level's row does
 *     not move with the other levels or families requested (att's p80 row from pretrendtest(50 80 90)
 *     on att att_it equals the one from pretrendtest(80) on att alone)
-* Q7  four coefficients and fewer are unchanged: the size, mdt_indiv and bias_indiv of three runs
+* Q7  four coefficients and fewer are unchanged: the size, mdt_indiv and unconditional bias_indiv
+*     (e(roth_ubias_att)) of three runs
 *     against values pinned from the program before the quasi-Monte Carlo path existed, to reldif
 *     1e-12 (so this leg cannot fail on that program)
 * Q1 to Q6 require computed values, so they fail on a program that leaves them missing above four.
 * Planted legs (Q1 to Q4) post e(b_es_att)/e(V_es_att) and call the diagnostics pass directly, as
-* test_ptpdisp.do T8 does, with hbar 1, so bias_indiv = mdt_indiv*(1 - reference).
+* test_ptpdisp.do T8 does, with hbar 1, so the unconditional bias_indiv (e(roth_ubias_att)) =
+* mdt_indiv*(1 - reference), and, with no covariance of the pre-treatment coefficients with the pooled
+* estimate, bias_indiv in e(roth_power_att) is missing (0 at a zero trend).
 * Run from test/: "<stata>" -e do test_ptpqmc.do -> PTPQMC_ALL_PASS
 clear all
 set more off
@@ -92,11 +95,12 @@ real scalar qq_mdt(real colvector D, real colvector v, real colvector m, real sc
 real scalar qq_chk(string scalar tag, real colvector D, real colvector v, real colvector m,
                    real scalar c, real scalar ref, real scalar tolS, real scalar tolR)
 {
-  real matrix R, x
+  real matrix R, U, x
   real scalar ws, os, j, t, bad, om, rr
   string scalar s
   bad = 0
   R = st_matrix("e(roth_power_att)")
+  U = st_matrix("e(roth_ubias_att)")
   // an unposted size (st_numscalar() returns no value) is missing here
   x = st_numscalar("e(roth_nissize_att)")
   ws = (rows(x) ? x : .)
@@ -114,7 +118,11 @@ real scalar qq_chk(string scalar tag, real colvector D, real colvector v, real c
     om = qq_mdt(D, v, m, c, t)
     s = s + sprintf(" | p%g mdt_indiv %10.7g oracle %10.7g, oracle rate there - level %9.2e", R[j, 1], R[j, 3], om, rr - t)
     if (R[j, 3] >= . | R[j, 3] <= 0 | abs(rr - t) > tolR) bad++
-    if (R[j, 5] >= . | reldif(R[j, 5], R[j, 3]*(1 - ref)) > 1e-12) bad++
+    // the unconditional bias is in e(roth_ubias_att); a planted leg posts no covariance of the
+    // pre-treatment coefficients with the pooled estimate, so the bias given the pre-test passes
+    // is not computed
+    if (U[j, 2] >= . | reldif(U[j, 2], R[j, 3]*(1 - ref)) > 1e-12) bad++
+    if (R[j, 5] < .) bad++
   }
   printf("%s\n", s)
   if (bad) printf("{err}%s FAIL: %g check(s)\n", tag, bad)
@@ -298,8 +306,10 @@ forval q = 1/3 {
   forval j = 1/4 {
     local got `got' `=`Q7'[`j', 3]'
   }
+  tempname Q7U
+  matrix `Q7U' = e(roth_ubias_att)
   forval j = 1/4 {
-    local got `got' `=`Q7'[`j', 5]'
+    local got `got' `=`Q7U'[`j', 2]'
   }
   local q7d 0
   forval j = 1/9 {

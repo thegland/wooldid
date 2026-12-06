@@ -11,7 +11,8 @@
 *       e(esband_crit_att), the band is symmetric about the coefficient, and e(esband_crit_att) lies
 *       within its simulation tolerance of the script's own sup-|z| simulation on the oracle correlation.
 *       pretrendtest(50 80): GLS slope, its se and normal interval, the Wald statistic and its p-value,
-*       mdt_joint (noncentral chi-squared), bias_joint = mdt_joint x (hbar - reference), e(roth_hbar_att).
+*       mdt_joint (noncentral chi-squared), the unconditional bias e(roth_ubias_att) = mdt_joint x
+*       (hbar - reference), bias_joint given the joint pre-test passes (closed form), e(roth_hbar_att).
 *   A3  level(90) and level(99): every interval of the table, the band and the slope interval rebuilt at
 *       the level; the minimum detectable trends stay at the 5% level.
 *   B   pooled reference (no esfixedbaseperiod), espre(3) espost(3): vector, covariance, rows, band.
@@ -436,15 +437,16 @@ void pt_band(string scalar tag, string rowvector names, real rowvector ob, real 
 // pretrendtest(50 80): GLS slope of the pre coefficients on x = relative period - reference (no
 // intercept, weight inv(V_pre)), se = sqrt(1/q), q = x' inv(V_pre) x, normal interval at level();
 // W = b_pre' inv(V_pre) b_pre and its chi-squared p; mdt_joint = sqrt(ncp/q), ncp the noncentrality at
-// which the 5% chi-squared(np) pre-test has the stated power; bias_joint = mdt_joint x (hbar - reference),
-// hbar = the weighted mean post-treatment relative period (the att weights).
+// which the 5% chi-squared(np) pre-test has the stated power; the unconditional bias (e(roth_ubias_att))
+// = mdt_joint x (hbar - reference), hbar = the weighted mean post-treatment relative period (the att
+// weights); bias_joint in e(roth_power_att) is the bias given the joint pre-test passes.
 void pt_roth(string scalar tag, real rowvector ob, real matrix oV, real rowvector rel, real scalar ref, real scalar hbar, real scalar level)
 {
     external real scalar PT_TV, PT_TZ, PT_TP
-    real rowvector pre, pw
+    real rowvector pre, pw, v
     real colvector xp
-    real matrix Vpi, R
-    real scalar np, q, sl, se, zc, W, j, mdt
+    real matrix Vpi, R, U
+    real scalar np, q, sl, se, zc, W, j, mdt, c, Rr
     pre = selectindex(rel :< 0); np = cols(pre)
     xp = (rel[pre] :- ref)'
     Vpi = invsym(oV[pre,pre])
@@ -467,12 +469,26 @@ void pt_roth(string scalar tag, real rowvector ob, real matrix oV, real rowvecto
         pt_bad(sprintf("%s e(roth_power_att): shape %g x %g, expected 2 x 5", tag, rows(R), cols(R)), 6)
         return
     }
+    U = pt_em("roth_ubias_att")
+    v = st_matrix("e(wdid_ptpcov_att)")
+    if (rows(U) != 2 | cols(U) != 2 | cols(v) != np) {
+        pt_bad(sprintf("%s e(roth_ubias_att) %g x %g (expected 2 x 2) or e(wdid_ptpcov_att) with %g columns (expected %g)", tag, rows(U), cols(U), cols(v), np), 6)
+        return
+    }
     pw = (50, 80)
+    c = invchi2tail(np, .05)
     for (j=1; j<=2; j++) {
-        mdt = sqrt(npnchi2(np, invchi2tail(np, .05), 1 - pw[j]/100)/q)
+        mdt = sqrt(npnchi2(np, c, 1 - pw[j]/100)/q)
         pt_ck(sprintf("%s e(roth_power_att) power, row %g", tag, j), R[j,1], pw[j], 0, 5)
         pt_ck(sprintf("%s mdt_joint at %g", tag, pw[j]), R[j,2], mdt, PT_TZ, 3)
-        pt_ck(sprintf("%s bias_joint at %g", tag, pw[j]), R[j,4], mdt*(hbar - ref), PT_TZ, 3)
+        // the unconditional bias: mdt_joint x (hbar - reference)
+        pt_ck(sprintf("%s unconditional bias_joint at %g", tag, pw[j]), U[j,1], mdt*(hbar - ref), PT_TZ, 3)
+        // the bias given the joint pre-test passes: E[b_pre | W <= c] = mdt x m x Rr with
+        // Rr = nchi2(np+2, lambda, c)/nchi2(np, lambda, c), lambda = mdt^2 q, m = the pre relative
+        // periods less the reference; the pooled estimate moves by v' inv(V_pre) (E[b_pre | pass] - mdt m),
+        // v = the posted covariance of the pre coefficients with the pooled att
+        Rr = nchi2(np + 2, mdt^2*q, c)/nchi2(np, mdt^2*q, c)
+        pt_ck(sprintf("%s bias_joint (given the pre-test passes) at %g", tag, pw[j]), R[j,4], mdt*(hbar - ref) + mdt*(Rr - 1)*(v*Vpi*xp), PT_TZ, 3)
     }
 }
 // pt_es(): the event-study block of the wooldid call in e() against the oracle in PT_b / PT_V / PT_C.

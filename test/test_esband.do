@@ -203,6 +203,8 @@ qui log close eb
 local b6lg = fileread("esband_b6.txt")
 local b6lg = subinstr(`"`b6lg'"', char(13), "", .)
 local b6lg = subinstr(`"`b6lg'"', char(10) + "> ", "", .)
+* messages are SMCL paragraphs that wrap between words with a 4-column continuation: rejoin those too
+local b6lg = subinstr(`"`b6lg'"', char(10) + "    ", " ", .)
 cap confirm matrix e(esband_att)
 local b6has = _rc == 0
 local b6c = strpos(`"`b6lg'"', "Caution: no simultaneous bands could be built, for want of sufficient event study data with valid VCV information." + char(10)) > 0
@@ -478,6 +480,8 @@ prog def b14lg, rclass
   local lg = fileread("`f'")
   local lg = subinstr(`"`lg'"', char(13), "", .)
   local lg = subinstr(`"`lg'"', char(10) + "> ", "", .)
+  * messages are SMCL paragraphs that wrap between words with a 4-column continuation: rejoin those too
+  local lg = subinstr(`"`lg'"', char(10) + "    ", " ", .)
   return scalar cont = strpos(`"`lg'"', "Caution: 165 treated i-t cell(s) lie completely within a single cluster") > 0
   local p = strpos(`"`lg'"', "Caution: a simultaneous band was drawn for some event-study families and not others.")
   local line
@@ -552,6 +556,8 @@ foreach b15v in a b {
   local b15lg = fileread("esband_b15`b15v'.txt")
   local b15lg = subinstr(`"`b15lg'"', char(13), "", .)
   local b15lg = subinstr(`"`b15lg'"', char(10) + "> ", "", .)
+  * messages are SMCL paragraphs that wrap between words with a 4-column continuation: rejoin those too
+  local b15lg = subinstr(`"`b15lg'"', char(10) + "    ", " ", .)
   local b15void = strpos(`"`b15lg'"', "Caution: every treated cohort-period dose-slope term for the continuous treatment variable dose was dropped.") > 0
   local b15cont = strpos(`"`b15lg'"', "lie completely within a single cluster") > 0
   cap erase esband_b15`b15v'.txt

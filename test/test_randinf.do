@@ -346,7 +346,7 @@ qui wooldid y i t ttre, att cluster(i) randinf(shuffle) riexact
 qui log using ri_p9.txt, text replace name(pm)
 cap noi wooldid
 qui log close pm
-if _rc != 0 | strpos(fileread("ri_p9.txt"), "Randomization Inference") == 0 {
+if _rc != 0 | strpos(fileread("ri_p9.txt"), "with randomization inference") == 0 {
   dis as error "P9 FAIL: rc=" _rc " or replay block missing"
   global pf = $pf + 1
 }

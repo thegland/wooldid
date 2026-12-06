@@ -4,6 +4,7 @@
 * unavailable caution (roth_ok==1, no matrices), and (c) replays the rank-deficiency
 * disclosure (roth_keff < roth_npre), byte-identically to the live text; and a bare replay prints
 * the pretrendtest() block line for line as the live run printed it (R1).
+* A large joint-test statistic prints with 2 decimals and no e-notation, live and on replay (R6).
 * Run from test/: "<stata>" -e do test_ptpreplay.do -> PTPREPLAY_ALL_PASS
 clear all
 set more off
@@ -17,7 +18,7 @@ do "../wooldidinstall/wooldid.ado"
 local fails 0
 
 * ptpr_block <file>: r(block) is the pretrendtest() block of a closed text log - the lines from
-* the first "Pre-trend Testing Suite (Roth 2022)" line up to the next echoed command or the end of
+* the first "Pre-trend Testing Suite" line up to the next echoed command or the end of
 * the file, trailing blanks and trailing blank lines dropped, joined by char(10); r(nlines) counts them
 cap program drop ptpr_block
 program define ptpr_block, rclass
@@ -31,7 +32,7 @@ program define ptpr_block, rclass
   file read `fh' line
   while r(eof) == 0 {
     local line = rtrim(`"`macval(line)'"')
-    if strpos(`"`macval(line)'"', "Pre-trend Testing Suite (Roth 2022)") == 1 & `on' == 0 local on 1
+    if strpos(`"`macval(line)'"', "Pre-trend Testing Suite") == 1 & `on' == 0 local on 1
     else if `on' == 1 & substr(`"`macval(line)'"', 1, 2) == ". " local on 2
     if `on' == 1 {
       local ++nl
@@ -69,7 +70,7 @@ if `rc1' != 0 | `r1n' < 8 | `"`r1live'"' != `"`r1rep'"' {
   dis as error "R1 FAIL: live block (rc=`rc1', `r1n' lines) and replay block (`r1nr' lines) differ or are missing"
   local ++fails
 }
-if strpos(`"`r1live'"', "Pre-trend Testing Suite (Roth 2022):" + char(10)) != 1 | strpos(`"`r1live'"', char(10) + "Minimum detectable trends by power level and implied biases in post-treatment ATT:" + char(10)) == 0 {
+if strpos(`"`r1live'"', "Pre-trend Testing Suite:" + char(10)) != 1 | strpos(`"`r1live'"', char(10) + "Minimum detectable trends by power level and implied biases in post-treatment att, given the pre-test is passed:" + char(10)) == 0 {
   dis as error "R1 FAIL: the compared block is not the one-family pretrendtest() block"
   local ++fails
 }
@@ -110,7 +111,7 @@ if strpos(fileread("ptpr_r2.txt"), "diagnostics are incomplete") == 0 {
   dis as error "R2 FAIL: interrupted-pass caution missing (rc=" `rc2' ")"
   local ++fails
 }
-if strpos(fileread("ptpr_r2.txt"), "Pre-trend Testing Suite (Roth 2022)") != 0 {
+if strpos(fileread("ptpr_r2.txt"), "Pre-trend Testing Suite") != 0 {
   dis as error "R2 FAIL: partial roth block was rendered"
   local ++fails
 }
@@ -120,7 +121,9 @@ if `rc2' != 0 | strpos(fileread("ptpr_r2.txt"), "Results (Full Estimation Sample
 }
 
 * ---- R3: completed-but-unavailable store (roth_ok=1, no matrices) -> the unavailable
-* caution replays; the interrupted caution must NOT fire ----
+* caution replays; the interrupted caution must NOT fire. The caution is for a run that
+* requested a pooled estimate (a main:<family> row of e(wdidmainresults)), so the forged
+* results matrix carries the row main:att, as the att run it stands for ----
 cap program drop forge_unavail
 program define forge_unavail, eclass
   args bb vv repv smp
@@ -131,6 +134,7 @@ program define forge_unavail, eclass
   tempname wm
   matrix `wm' = J(1,2,1)
   matrix colnames `wm' = a b
+  matrix rownames `wm' = main:att
   ereturn matrix wdidmainresults = `wm'
 end
 use "`DATA'/dta_binary", clear
@@ -262,6 +266,40 @@ else {
 }
 cap erase ptpr_r5.txt
 cap erase ptpr_r5r.txt
+
+* ---- R6: a large joint-test statistic keeps its 2 decimals, with no e-notation, live (R6a) and
+* on replay (R6b). A steep pre-trend added to y before onset puts the F statistic in the millions.
+* The statistic is read from each log as printed and checked against e(roth_W_att)/e(roth_keff_att) ----
+use "`DATA'/dta_binary", clear
+qui replace y = y + 100*(t - ttre) if t < ttre & ttre < .
+qui log using ptpr_r6.txt, text replace name(ptpr)
+cap noi wooldid y i t ttre, att cluster(i) esfixedbaseperiod esprelength(3) espostlength(2) pretrendtest(80)
+local r6rc = _rc
+qui log close ptpr
+local r6v = e(roth_W_att)/e(roth_keff_att)
+qui log using ptpr_r6r.txt, text replace name(ptpr)
+cap noi wooldid
+local r6rrc = _rc
+qui log close ptpr
+if `r6rc' != 0 | `r6rrc' != 0 | `r6v' >= . | `r6v' < 100000 {
+  dis as error "R6 FAIL: fixture run or replay failed, or the statistic is not large (rc=`r6rc' replay rc=`r6rrc' F=`r6v')"
+  local ++fails
+}
+local r6pat "Joint test of pre-treatment relative period coefficients:\s+F\(\d+, \d+\) = ([^,]+), p = "
+local r6live
+local r6rep
+if ustrregexm(fileread("ptpr_r6.txt"), `"`r6pat'"') local r6live = ustrregexs(1)
+if ustrregexm(fileread("ptpr_r6r.txt"), `"`r6pat'"') local r6rep = ustrregexs(1)
+if !ustrregexm("`r6live'", "^\d+\.\d\d$") | !(abs(real("`r6live'") - `r6v') <= 0.0051) {
+  dis as error "R6a FAIL: live statistic printed as '`r6live'', not `r6v' at 2 decimals without e-notation"
+  local ++fails
+}
+if !ustrregexm("`r6rep'", "^\d+\.\d\d$") | "`r6rep'" != "`r6live'" {
+  dis as error "R6b FAIL: replay statistic printed as '`r6rep'', live as '`r6live''"
+  local ++fails
+}
+cap erase ptpr_r6.txt
+cap erase ptpr_r6r.txt
 
 if `fails' == 0 dis as result "PTPREPLAY_ALL_PASS"
 else dis as error "PTPREPLAY_FAILS=`fails'"

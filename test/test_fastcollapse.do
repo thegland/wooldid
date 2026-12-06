@@ -565,6 +565,8 @@ foreach m of local F9M {
 local lg = fileread("fcol_f9.txt")
 local lg = subinstr(`"`lg'"', char(13), "", .)
 local lg = subinstr(`"`lg'"', char(10) + "> ", "", .)
+* messages are SMCL paragraphs that wrap between words with a 4-column continuation: rejoin those too
+local lg = subinstr(`"`lg'"', char(10) + "    ", " ", .)
 local n9a = (strlen(`"`lg'"') - strlen(subinstr(`"`lg'"', "`F9N'", "", .))) / strlen("`F9N'")
 use "`RCS'", clear
 qui replace y_rcs = y_rcs - rcs_cell_shock if y_rcs < .
@@ -582,6 +584,8 @@ local g9c "`e(wdid_fcguard)'"
 local lg = fileread("fcol_f9.txt")
 local lg = subinstr(`"`lg'"', char(13), "", .)
 local lg = subinstr(`"`lg'"', char(10) + "> ", "", .)
+* messages are SMCL paragraphs that wrap between words with a 4-column continuation: rejoin those too
+local lg = subinstr(`"`lg'"', char(10) + "    ", " ", .)
 local n9c = (strlen(`"`lg'"') - strlen(subinstr(`"`lg'"', "`F9N'", "", .))) / strlen("`F9N'")
 cap erase fcol_f9.txt
 * every one of these matrices present in one run must be present, and identical, in the

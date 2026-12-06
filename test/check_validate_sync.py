@@ -193,6 +193,9 @@ else:
 # completing more replications than the limit, so it is pinned here instead. Of the caution's
 # wording only the expression that supplies the number is read.
 CAP = r"(\d+|c\(max_matdim\))"
+# the caution may open with an SMCL paragraph directive ({p 0 4 2}): wooldid prints its messages
+# as paragraphs that wrap between words
+PARA = r"(?:\{p(?: [0-9]+)*\})?"
 TEXTCAP = r"Stata's `=strtrim\(strofreal\((c\(max_matdim\)), \"%12\.0fc\"\)\)' row limit"
 capvals = {}
 joined = "\n".join(src)
@@ -208,7 +211,7 @@ for label, pat in [
         fail = True
     else:
         capvals[label] = hits[0]
-ptext_hits = re.findall(r"if\s+`wdp_r_done'\s*>\s*" + CAP + r"\s+dis as text \"Caution:[^\n]*?"
+ptext_hits = re.findall(r"if\s+`wdp_r_done'\s*>\s*" + CAP + r"\s+dis as text \"" + PARA + r"Caution:[^\n]*?"
                         + TEXTCAP, joined)
 if len(ptext_hits) != 1:
     print(f"FAIL: expected the randomization-inference draw-matrix caution's text to name the "
@@ -258,7 +261,7 @@ for idx, line in enumerate(src):
         bootwire_sites.append((idx, m.group(1)))
 bshell_sites = []
 for idx, line in enumerate(src):
-    m = re.match(r"\s*if\s+`wdb_r_done'\s*>\s*" + CAP + r"\s+dis as text \"Caution:.*?"
+    m = re.match(r"\s*if\s+`wdb_r_done'\s*>\s*" + CAP + r"\s+dis as text \"" + PARA + r"Caution:.*?"
                  + TEXTCAP, line)
     if m:
         bshell_sites.append((idx, m.group(1), m.group(2)))

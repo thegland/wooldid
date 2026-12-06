@@ -38,8 +38,11 @@
 *   BCa: z0 = invnormal(share of draws below the estimate), acceleration a = sum(d^3) / (6 sum(d^2)^1.5) with
 *     d = jackknife mean - delete-one estimate; interval = quantiles at normal(z0 + (z0 + z)/(1 - a(z0 + z)));
 *   randomization inference p = min(1, 2 min(P_lo, P_hi)), P = (1 + #draws on that side, ties included) / (n + 1);
-*   shift interval = estimate - quantile(1 - a/2), estimate - quantile(a/2) of the draws; under ritstat the
-*     draws are t-ratios and the quantiles are scaled by the observed analytic standard error.
+*   shift interval (sampled draws) = estimate - v(n + 1 - k), estimate - v(k) of the n sorted draws, with
+*     k = floor(a/2 (n + 1)), missing endpoints at k = 0, and an endpoint whose draw ties the observed statistic
+*     (within 1e-12 of it, relative) exactly 0, so the interval excludes 0 exactly when the add-one p is at or
+*     below a; under ritstat the draws are t-ratios and the order statistics are scaled by the observed
+*     analytic standard error.
 *
 * Designs: 200 units (240 in L5), 8 periods, onsets at 4 and 6 for half of the units, 8% of rows missing
 * in L1, L2, L4, L6, L7; 20 states in L3; a low-mean count in L5 (19 of the 240 units are zero throughout).
@@ -502,19 +505,27 @@ real matrix pr_pp(real matrix dist, real rowvector obs)
     }
     return(o)
 }
-// shift interval, 2 x L: obs - scale x upper quantile \ obs - scale x lower quantile of the draws
+// shift interval, 2 x L, sampled draws: obs - scale x v(n + 1 - k) \ obs - scale x v(k) of the n sorted
+// draws, k = floor(al (n + 1)) (al (n + 1) within 1e-9 of a whole number counts as it), both missing at
+// k = 0; an endpoint whose draw ties the observed statistic obs/scale (within 1e-12 of it, relative) is 0
 real matrix pr_shift(real matrix dist, real rowvector obs, real scalar level, real rowvector scale)
 {
-    real scalar j, al
+    real scalar j, al, n, k, x, so, tl
     real colvector s
     real matrix ci
     al = (1 - level/100)/2
     ci = J(2, cols(dist), .)
     if (rows(dist) < 1 | cols(obs) != cols(dist) | cols(scale) != cols(dist)) return(ci)
+    n = rows(dist)
+    x = al*(n + 1)
+    k = (abs(x - round(x)) < 1e-9 ? round(x) : floor(x))
+    if (k < 1) return(ci)
     for (j=1; j<=cols(dist); j++) {
         s = sort(dist[,j], 1)
-        ci[1,j] = obs[j] - pr_q(s, 1 - al)*scale[j]
-        ci[2,j] = obs[j] - pr_q(s, al)*scale[j]
+        so = obs[j]/scale[j]
+        tl = 1e-12*abs(so)
+        ci[1,j] = (abs(s[n + 1 - k] - so) <= tl ? 0 : obs[j] - s[n + 1 - k]*scale[j])
+        ci[2,j] = (abs(s[k] - so) <= tl ? 0 : obs[j] - s[k]*scale[j])
     }
     return(ci)
 }

@@ -337,7 +337,9 @@ if reldif(r(mean), `r_hbar') > 1e-10 {
   global pf = $pf + 1
 }
 
-* mdt_joint via the noncentral-F inverse at the requested power; bias = mdt*(hbar - ref)
+* mdt_joint via the noncentral-F inverse at the requested power; the unconditional bias
+* mdt*(hbar - ref) is in e(roth_ubias_att); bias_joint in e(roth_power_att) is the bias given the
+* joint pre-test passes
 if `POW'[1, 1] != 80 {
   dis as error "C7 FAIL: power level " `POW'[1,1] " (want 80)"
   global pf = $pf + 1
@@ -348,10 +350,26 @@ if reldif(sqrt(`lam'/__c2), `POW'[1, 2]) > 1e-8 {
   global pf = $pf + 1
 }
 else dis "C7 info: mdt_joint reldif = " %12.4e reldif(sqrt(`lam'/__c2), `POW'[1,2]) " (lambda* = " %21.0g `lam' ")"
-if reldif(`POW'[1, 2]*(`r_hbar' - `esrel'), `POW'[1, 4]) > 1e-10 {
-  dis as error "C8 FAIL: bias_joint recomputed " %21.0g `POW'[1,2]*(`r_hbar' - `esrel') " vs " %21.0g `POW'[1, 4]
+tempname UB
+matrix `UB' = e(roth_ubias_att)
+if reldif(`POW'[1, 2]*(`r_hbar' - `esrel'), `UB'[1, 1]) > 1e-10 {
+  dis as error "C8 FAIL: unconditional bias_joint recomputed " %21.0g `POW'[1,2]*(`r_hbar' - `esrel') " vs " %21.0g `UB'[1, 1]
   global pf = $pf + 1
 }
+* C8b: the bias given the joint pre-test passes, in closed form: the pre coefficients given
+* W <= c have mean g m R, R = nchi2(keff+2, lambda, c)/nchi2(keff, lambda, c), lambda = g^2 m'S^-1 m,
+* c = keff x the F(keff, df_r) 95% point (the chi-squared one without df_r), and the pooled att moves
+* by v'S^-1 (E[b_pre | pass] - g m), v = the posted covariance of the pre coefficients with the att
+scalar __cj = cond(`dfok', __keff*invF(__keff, `dfr', .95), invchi2(__keff, .95))
+scalar __lj = `POW'[1, 2]^2*__c2
+scalar __Rj = nchi2(__keff + 2, __lj, __cj)/nchi2(__keff, __lj, __cj)
+mata: v = st_matrix("e(wdid_ptpcov_att)"); st_numscalar("__vSm", (cols(v) == rows(m) ? (v*Si*m)[1,1] : .))
+scalar __bjc = `POW'[1, 2]*(`r_hbar' - `esrel') + `POW'[1, 2]*(__Rj - 1)*__vSm
+if reldif(__bjc, `POW'[1, 4]) > 1e-10 | __bjc >= . {
+  dis as error "C8b FAIL: bias_joint given the pre-test passes recomputed " %21.0g __bjc " vs " %21.0g `POW'[1, 4]
+  global pf = $pf + 1
+}
+else dis "C8b info: conditional bias_joint reldif = " %12.4e reldif(__bjc, `POW'[1, 4])
 
 * NIS size and power at the reported mdt_indiv, via the same deterministic quadrature. The NIS
 * pre-test is Roth's convention throughout - the normal critical value under the normal law -
@@ -372,8 +390,8 @@ if abs(__pwnis - 0.80) > 2e-4 {
   global pf = $pf + 1
 }
 else dis "C10 info: NIS power at reported mdt_indiv = " %21.0g __pwnis
-if reldif(`POW'[1, 3]*(`r_hbar' - `esrel'), `POW'[1, 5]) > 1e-10 {
-  dis as error "C11 FAIL: bias_indiv recomputed " %21.0g `POW'[1,3]*(`r_hbar' - `esrel') " vs " %21.0g `POW'[1, 5]
+if reldif(`POW'[1, 3]*(`r_hbar' - `esrel'), `UB'[1, 2]) > 1e-10 {
+  dis as error "C11 FAIL: unconditional bias_indiv recomputed " %21.0g `POW'[1,3]*(`r_hbar' - `esrel') " vs " %21.0g `UB'[1, 2]
   global pf = $pf + 1
 }
 

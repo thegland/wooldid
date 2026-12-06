@@ -66,7 +66,9 @@ qui log using ttf_f3.txt, text replace name(ttf)
 cap noi wooldid y i t ttre, att cluster(i) esprelength(2) espostlength(2)
 local rc3a = _rc
 qui log close ttf
-local c3a = strpos(fileread("ttf_f3.txt"), "take on non-integer values") > 0
+* the error is an SMCL paragraph that wraps between words at linesize 80 with a 4-column
+* continuation: the log is read with those breaks rejoined
+local c3a = strpos(subinstr(subinstr(fileread("ttf_f3.txt"), char(13), "", .), char(10) + "    ", " ", .), "take on non-integer values") > 0
 cap erase ttf_f3.txt
 cap noi wooldid y i t2 trecode, att cluster(i) esprelength(2) espostlength(2)
 local rc3b = _rc

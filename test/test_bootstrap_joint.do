@@ -312,7 +312,7 @@ prog def et12run
   local lg = fileread("boot_joint_et12.txt")
   cap erase boot_joint_et12.txt
   local k 0
-  foreach nd in "Error: 20% of bootstrap replicates have failed to estimate. To proceed anyway, set safety(off)." "Caution: 20% of bootstrap replicates have failed to estimate" "Caution: 1/2 replicates failed to estimate; bootstrap inference is based only on the successful replicates." "Error: none of the 2 bootstrap replications estimated successfully." "subgroup-equality test could not be reported" {
+  foreach nd in "Error: 20% of bootstrap replicates have failed to estimate. To proceed anyway, set safety(off)." "Caution: 20% of bootstrap replicates have failed to estimate" "Caution: 1/2 replicates failed to estimate; bootstrap inference is based only on the successful replicates." "Error: none of the 2 bootstrap replicates estimated successfully." "subgroup-equality test could not be reported" {
     local ++k
     c_local et12n`k'_`tag' = (length(`"`lg'"') - length(subinstr(`"`lg'"', "`nd'", "", .))) / length("`nd'")
   }

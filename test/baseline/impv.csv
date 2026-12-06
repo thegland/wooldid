@@ -31,8 +31,8 @@ macro|wdid_cetype|dydx
 macro|wdid_fcol|1
 macro|wdid_estimands|att   
 macro|wdid_vcespec|Ibragimov-Muller, cluster(i)
-macro|vcetype|Robust
-macro|vce|cluster
+macro|vcetype|IM
+macro|vce|impvalues
 macro|clustvar|i
 macro|wdid_vcvstate|analytic-diagonal
 macro|estimate_type|pooled_reference_period

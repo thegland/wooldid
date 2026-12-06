@@ -613,7 +613,7 @@ cap noi wooldid y i t ttre, contreat(intensity) contreatcontrols(basic) cluster(
 local l12rc = _rc
 qui log close l12
 local l12done = e(ri_completed)
-local l12caut = strpos(fileread("l12probe_log.txt"), "Caution: 4 continuous-treatment plot cell(s) are based on fewer than the number of completed replicates (as few as 37).") > 0
+local l12caut = strpos(fileread("l12probe_log.txt"), "Caution: 4 continuous-treatment plot cell(s) are based on fewer than the number of completed rerandomizations (as few as 37).") > 0
 cap erase l12probe_log.txt
 dis "L12 rc=`l12rc' completed=`l12done' caution=`l12caut'"
 if `l12rc' != 0 | `l12done' != 40 | `l12caut' != 1 {
@@ -630,8 +630,9 @@ else dis as result "L12 PASS: the randinf() plot-cell caution names the cells re
 * zero and the degenerate-distribution caution names no ame row; the att rows keep their
 * estimate and randomization p; e(b) holds 0 for the ame entries (ereturn post takes no missing
 * values); e(cfxame_cfxpost) is blank on every lattice row while e(cfxatt_cfxpost) keeps b and
-* p. L13b: a fastnose typed without randinf() still skips the check: no void caution and the
-* ame estimate is the regression's 0 ----
+* p. L13b: a fastnose typed without randinf() runs the check too: the void caution prints once
+* and every ame row of e(wdidmainresults) is missing in the estimate column, as on the default
+* run ----
 local l13v "every treated cohort-period dose-slope term for the continuous treatment variable dose was dropped"
 mkq33c
 qui log using l13probe_log.txt, text replace name(l13)
@@ -706,20 +707,29 @@ local l13brc = _rc
 qui log close l13
 scalar l13log = fileread("l13probe_log.txt")
 cap erase l13probe_log.txt
-local l13bcaut = strpos(l13log, "`l13v'") > 0
+local l13bcaut = (strlen(l13log) - strlen(subinstr(l13log, "`l13v'", "", .)))/strlen("`l13v'")
 scalar drop l13log
-local l13bame .
+local l13bame 0
+local l13blive 0
 if `l13brc' == 0 {
   tempname W
   matrix `W' = e(wdidmainresults)
-  local l13bame = `W'[rownumb(`W', "main:ame"), 1]
+  local rn : rowfullnames `W'
+  local r 0
+  foreach nm of local rn {
+    local ++r
+    if strpos("`nm'", "ame") > 0 {
+      local ++l13bame
+      if `W'[`r', 1] < . local ++l13blive
+    }
+  }
 }
-dis "L13b rc=`l13brc' void caution=`l13bcaut' main:ame=`l13bame'"
-if `l13brc' != 0 | `l13bcaut' != 0 | `l13bame' != 0 {
-  dis as error "L13b FAIL: a fastnose typed without randinf() rc=`l13brc' void caution=`l13bcaut' (want 0) main:ame estimate=`l13bame' (want 0)"
+dis "L13b rc=`l13brc' void caution=`l13bcaut' ame rows=`l13bame' ame rows with an estimate=`l13blive'"
+if `l13brc' != 0 | `l13bcaut' != 1 | `l13bame' != 4 | `l13blive' != 0 {
+  dis as error "L13b FAIL: a fastnose typed without randinf() rc=`l13brc' void caution=`l13bcaut' (want 1) ame rows=`l13bame' (want 4) ame rows with an estimate=`l13blive' (want 0)"
   local ++fails
 }
-else dis as result "L13b PASS: a fastnose typed without randinf() still skips the dose-slope check"
+else dis as result "L13b PASS: a fastnose typed without randinf() runs the dose-slope check - the void caution prints once and the ame rows are blank"
 
 if `fails' == 0 dis as result "CFXLAT_ALL_PASS"
 else dis as error "CFXLAT_FAILS=`fails'"

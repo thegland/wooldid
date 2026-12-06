@@ -15,13 +15,18 @@
 *         drops its piece dummy and keeps its slope: one piece, under safety(off), a cell whose
 *         rows all hold one dose; a lattice whose pieces vary carries the pinned att and ame.
 *   N22   the untreatedZero refusal of a dropped slope term in a treated cell with a nonzero
-*         dose prints its error with the number of such terms (contreatpoly(3), the same under
-*         a lattice, a woolcontrols() slope), and safety(off) lifts it.
+*         dose prints its error with the number of such terms (contreatpoly(3)), and safety(off)
+*         lifts it; under a lattice a dropped treated piece dummy stops the run first, with the
+*         dropped cohort-period dummy error; an all-zero woolcontrols() cell-slope column is not
+*         a dropped term and stops nothing.
 *   N14   the dropped-interacted-term caution without a lattice (a woolcontrols() cell slope
 *         collinear with another control's in one cell): its "Re-estimate with option verbose"
 *         line prints when verbose is off and not under verbose.
+*   N14c-N14d under verbose, the dropped-term lines of N14's design: the "For reference" line
+*         ends with a full stop, and the sentence naming the problem values of i and relative-t
+*         is one paragraph (one line at linesize 255).
 *   N15   the woolcontrols() inertness caution prints on the observed run of a randinf() in
-*         fast mode (fastnose), and not under a fastnose typed without randinf().
+*         fast mode (fastnose), and under a fastnose typed without randinf() too.
 *   N16   the att of N15's design, without and with randinf(), on the noise-free outcome of
 *         dta_binary's DGP equals the true att (1e-10).
 * Needles are searched in a named text log after it is closed, so the echoed commands never
@@ -161,6 +166,9 @@ program define ncfull, rclass
   tempname s
   scalar `s' = fileread("`lf'")
   scalar `s' = subinstr(`s', char(10) + "> ", "", .)
+  * and wooldid's messages are SMCL paragraphs that wrap between words with a 4-column
+  * continuation: rejoin those too (the untreatedZero error is longer than a 255-column line)
+  scalar `s' = subinstr(`s', char(10) + "    ", " ", .)
   return scalar found = (strlen(`s') - strlen(subinstr(`s', `"`needle'"', "", .))) / strlen(`"`needle'"')
 end
 cap program drop ncpin
@@ -279,11 +287,14 @@ else {
 * ---- N22: the untreatedZero refusal of a dropped dose-slope or woolcontrols() slope term in a
 * treated cell with a nonzero dose prints its error with the number of such terms, then stops
 * r(322). On the dose of N21: contreatpoly(3) on the raw dose drops 19 of its cells' linear and
-* quadratic slopes (N22a), 6 cubic slopes under the lattice of N21's unmodified rows split at
-* 10 everywhere (N22b); a woolcontrols() control constant in cell (i 1, t 7), with its slopes
-* as regressors, drops that cell's slope (N22c). safety(off) lifts the stop and prints no such
-* line; the run carries the pinned att and ame (N22d). Under verbose the error leaves out its
-* pointer to verbose (N22e)
+* quadratic slopes (N22a). Under the lattice of N21's unmodified rows split at 10 everywhere
+* (N22b) the treated piece dummies drop as well, and a dropped treated piece dummy stops the run
+* first, with the dropped cohort-period dummy error, so the slope error never prints. A
+* woolcontrols() control constant in cell (i 1, t 7), with its slopes as regressors, gives that
+* cell an all-zero slope column, which is not a dropped term: the run carries on with no error
+* and no dropped-term caution (N22c). safety(off) lifts the stop and prints no such line; the
+* run carries the pinned att and ame (N22d). Under verbose the error leaves out its pointer to
+* verbose (N22e)
 local uz1 "Error: under contreatcontrols(untreatedZero),"
 local uz2 "dose-slope or woolcontrols() slope term(s) of treated cohort-period cells with nonzero d"
 local uz3 "were dropped for multicollinearity. Re-estimate with option verbose for details on what"
@@ -292,7 +303,7 @@ qui gen byte latd = 1 + (intensity > 10)
 set seed 99
 qui gen double wc = rnormal()
 qui replace wc = 0.5 if i == 1 & t == 7
-foreach leg in "N22a 19 contreatpoly(3)" "N22b 6 contreatpoly(3)_lattice(latd)" "N22c 1 woolcontrols(wc,_noabsorb)" {
+foreach leg in "N22a 19 contreatpoly(3)" {
   local tag : word 1 of `leg'
   local want : word 2 of `leg'
   local opts : word 3 of `leg'
@@ -309,6 +320,44 @@ foreach leg in "N22a 19 contreatpoly(3)" "N22b 6 contreatpoly(3)_lattice(latd)" 
     di as error "`tag' FAIL: [`opts'] rc=`rc' error lines=`any' with count `want'=`hit' (want rc 322, once)"
     local ++fails
   }
+}
+* N22b: the dropped treated piece dummy stops the run r(322) with the dropped cohort-period dummy
+* error (once, naming the first such cell), before the slope error
+local n22d1 "Error: a treated cohort-period dummy coefficient was dropped for multicollinearity."
+local n22d2 "The problem seems to be with the treatment dummy for i == 1, relative-t == 0"
+ncrun newcaut_d.txt wooldid y i t ttre, contreat(d) contreatcontrols(untreatedZero) contreatpoly(3) lattice(latd)
+local rc = r(rc)
+ncfull newcaut_d.txt "`uz1'"
+local any = r(found)
+ncfull newcaut_d.txt "`n22d1'"
+local hit = r(found)
+ncfull newcaut_d.txt "`n22d2'"
+local hit2 = r(found)
+cap erase newcaut_d.txt
+if `rc' == 322 & `hit' == 1 & `hit2' == 1 & `any' == 0 di as result "N22b PASS: under a lattice the dropped piece dummy stops the run with the dropped-dummy error, no slope error rc=`rc'"
+else {
+  di as error "N22b FAIL: [contreatpoly(3) lattice(latd)] rc=`rc' dropped-dummy error=`hit' cell line=`hit2' slope error=`any' (want rc 322, 1, 1, 0)"
+  local ++fails
+}
+* N22c: an all-zero woolcontrols() cell-slope column is not a dropped term
+local n22cc "Caution: a treatment period coefficient interacted with something"
+ncrun newcaut_d.txt wooldid y i t ttre, contreat(d) contreatcontrols(untreatedZero) woolcontrols(wc, noabsorb)
+local rc = r(rc)
+ncfull newcaut_d.txt "`uz1'"
+local any = r(found)
+ncfull newcaut_d.txt "`n22cc'"
+local hc = r(found)
+cap erase newcaut_d.txt
+local attok 0
+if `rc' == 0 {
+  tempname W
+  matrix `W' = e(wdidmainresults)
+  local attok = `W'[rownumb(`W', "main:att"), 1] < . & `W'[rownumb(`W', "main:ame"), 1] < .
+}
+if `rc' == 0 & `any' == 0 & `hc' == 0 & `attok' == 1 di as result "N22c PASS: an all-zero woolcontrols() cell-slope column stops nothing and draws no caution rc=`rc'"
+else {
+  di as error "N22c FAIL: [woolcontrols(wc, noabsorb)] rc=`rc' slope error=`any' dropped-term caution=`hc' att and ame carried=`attok' (want rc 0, 0, 0, 1)"
+  local ++fails
 }
 * N22e: under verbose the dropped terms are listed above the error, so its pointer to verbose is
 * left out
@@ -381,14 +430,75 @@ foreach leg in "N14a" "N14b verbose" {
   }
 }
 
+* ---- N14c-N14d: under verbose, N14's design prints the dropped term's cell. The "For reference"
+* line names the internal _i, _t and targetflag variables (tempvar names, not pinned) and ends
+* with a full stop (N14c). The sentence naming the cell's values of i and relative-t (2005, 1)
+* is one paragraph, so at linesize 255 it is whole on one line (N14d)
+cap program drop ncstop
+program define ncstop, rclass
+  * ncstop <logfile> <needle>: how many lines of the closed log hold the needle, and how many of
+  * those end with a full stop
+  args lf needle
+  tempname fh
+  local found 0
+  local stop 0
+  file open `fh' using "`lf'", read text
+  file read `fh' line
+  while r(eof) == 0 {
+    if strpos(`"`macval(line)'"', `"`needle'"') != 0 {
+      local found = `found' + 1
+      if substr(strrtrim(`"`macval(line)'"'), -1, 1) == "." local stop = `stop' + 1
+    }
+    file read `fh' line
+  }
+  file close `fh'
+  return scalar found = `found'
+  return scalar stop = `stop'
+end
+local n14r "For reference, _i is"
+local n14t "and targetflag is"
+local n14g1 "Given we are looking at something with an _i _t (other items here) structure,"
+local n14g2 "the problem values of coh and relative-t are 2005, 1."
+use `bin', clear
+qui gen long coh = cond(ttre < ., ttre, 1)
+qui gen double x1 = mod(i, 7)/3 + mod(i, 3)
+qui gen double x2 = mod(i, 5)/2 + mod(i, 4)/3
+qui replace x2 = 2*x1 if ttre == 2005 & t == 2006
+cap erase newcaut_n14.txt
+qui log using newcaut_n14.txt, text replace name(n14)
+cap noi wooldid y coh t ttre, att woolcontrols(x1 x2, noabsorb) verbose
+local rc = _rc
+qui log close n14
+nclog newcaut_n14.txt "`n14r' "
+local hr = r(found)
+ncstop newcaut_n14.txt "`n14t' "
+local ht = r(found)
+local hs = r(stop)
+nclog newcaut_n14.txt "Given we are looking at"
+local hg = r(found)
+nclog newcaut_n14.txt "`n14g1' `n14g2'"
+local hw = r(found)
+cap erase newcaut_n14.txt
+if `rc' == 0 & `hr' == 1 & `hs' == 1 & `ht' == 1 di as result "N14c PASS: rc 0, the For reference line once, ending with a full stop"
+else {
+  di as error "N14c FAIL: rc `rc', For reference lines `hr', targetflag lines `ht', of them ending with a full stop `hs' (want rc 0, 1, 1, 1)"
+  local ++fails
+}
+if `rc' == 0 & `hg' == 1 & `hw' == 1 di as result "N14d PASS: rc 0, the problem-values sentence whole on one line, once"
+else {
+  di as error "N14d FAIL: rc `rc', lines with the sentence's start `hg', lines with the whole sentence `hw' (want rc 0, 1, 1)"
+  local ++fails
+}
+
 * ---- N15: the woolcontrols() inertness caution under randinf() in fast mode. With i the unit
 * and xc constant within each cohort (so it does not vary within any treated cell)
 * randinf() with fastnose runs in fast mode, and its observed run prints the caution once, with
 * the att rows carrying their randomization inference p (N15a). A fastnose typed without
-* randinf() still skips the scan: no caution (N15b). The runs carry noabsorb: on this unit-level
+* randinf() runs the scan as well: the caution prints once and the att carries its estimate
+* (fast mode computes no standard error or p) (N15b). The runs carry noabsorb: on this unit-level
 * i the default's absorbed slopes take a treated cell's dummy and stop the run r(322)
 local n15c "Caution: the woolcontrols() control xc does not vary within any treated cohort-period cell, so it adds no cell slope terms."
-foreach leg in "N15a randinf(shuffle)_reps(20)_rseed(1)_fastnose 1" "N15b fastnose 0" {
+foreach leg in "N15a randinf(shuffle)_reps(20)_rseed(1)_fastnose 1" "N15b fastnose 1" {
   local tag : word 1 of `leg'
   local opts : word 2 of `leg'
   local opts : subinstr local opts "_" " ", all
@@ -408,7 +518,7 @@ foreach leg in "N15a randinf(shuffle)_reps(20)_rseed(1)_fastnose 1" "N15b fastno
     tempname W
     matrix `W' = e(wdidmainresults)
     local r = rownumb(`W', "main:att")
-    if "`want'" == "1" local attok = `W'[`r', 1] < . & `W'[`r', 4] < .
+    if strpos("`opts'", "randinf") local attok = `W'[`r', 1] < . & `W'[`r', 4] < .
     else local attok = `W'[`r', 1] < .
   }
   if `rc' == 0 & `hc' == `want' & `attok' == 1 di as result "`tag' PASS: rc 0, woolcontrols() caution `hc' (want `want'), main:att carried"

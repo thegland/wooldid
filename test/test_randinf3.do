@@ -103,15 +103,47 @@ real scalar wdp3_q(real colvector v, real scalar pr)
   if (x == floor(x) & x >= 1) return((v[x] + v[min((x+1, n))])/2)
   return(v[max((min((ceil(x), n)), 1))])
 }
+// the order-statistic count of a sampled shift interval: k = floor(a*(n + 1)), the number of
+// draws in a tail at which the add-one share still reaches a (a*(n + 1) within 1e-12 of a whole
+// number counts as it)
+real scalar wdp3_k(real scalar a, real scalar n)
+{
+  real scalar x, xr
+  x = a*(n + 1)
+  xr = round(x)
+  if (abs(x - xr) <= 1e-12*abs(xr)) return(xr)
+  return(floor(x))
+}
+// sampled draws, sorted v: the k-th smallest and k-th largest draw (missing at k = 0), a draw
+// within the tie band of sobs taken as sobs; the interval is (b - upper, b - lower) times the
+// scale, and an endpoint built from a draw equal to sobs is exactly 0
+real rowvector wdp3_dq(real colvector v, real scalar sobs, real scalar al)
+{
+  real scalar n, k, ql, qh
+  n = rows(v)
+  k = wdp3_k(al, n)
+  ql = .
+  qh = .
+  if (k >= 1) {
+    ql = v[k]
+    qh = v[n + 1 - k]
+  }
+  if (ql < . & abs(ql - sobs) <= wdp3_tol(sobs)) ql = sobs
+  if (qh < . & abs(qh - sobs) <= wdp3_tol(sobs)) qh = sobs
+  return((ql, qh))
+}
 real scalar wdp3_recon(real scalar exact, real scalar lvl) return(wdp3_reconx(exact, lvl, 0))
 // absp = 1: the riabs convention - p from |s|, the symmetric dual interval; the null
-// band e(ri_nullband) must hold the SIGNED level quantiles in both conventions
+// band e(ri_nullband) must hold the SIGNED level quantiles in both conventions. Sampled draws
+// (exact 0): the interval's endpoints are the k-th most extreme draws (wdp3_dq; under riabs the
+// k-th largest |s|, k = floor(2a(n + 1))); an enumeration keeps the level quantiles
 real scalar wdp3_reconx(real scalar exact, real scalar lvl, real scalar absp)
 {
   real matrix A, S, CI, NB, K
   real rowvector cm, cs, P, bb, N
-  real colvector v, s
-  real scalar k, r, n, plo, phi, p, qlo, qhi, qa, bad, so, sobs, ts, M, al
+  real colvector v, s, va
+  real rowvector dq
+  real scalar k, r, n, plo, phi, p, qlo, qhi, qa, bad, so, sobs, ts, M, al, kd, lo, hi
   A = st_matrix("e(ridist_b)")
   cm = st_matrix("e(ri_comparator_b)")
   P = st_matrix("e(ri_p)")
@@ -182,10 +214,34 @@ real scalar wdp3_reconx(real scalar exact, real scalar lvl, real scalar absp)
       continue
     }
     if (absp) {
-      qa = wdp3_q(sort(abs(v), 1), 1 - 2*al)
-      if (bb[k] - qa*so != CI[1, k] | bb[k] + qa*so != CI[2, k]) bad++
+      if (exact) qa = wdp3_q(sort(abs(v), 1), 1 - 2*al)
+      else {
+        va = sort(abs(v), 1)
+        kd = wdp3_k(2*al, n)
+        qa = .
+        if (kd >= 1) qa = va[n + 1 - kd]
+        if (qa < . & abs(qa - abs(sobs)) <= wdp3_tol(sobs)) qa = abs(sobs)
+      }
+      lo = bb[k] - qa*so
+      hi = bb[k] + qa*so
+      if (!exact & qa < . & qa == sobs) lo = 0
+      if (!exact & qa < . & -qa == sobs) hi = 0
+      if (lo != CI[1, k] | hi != CI[2, k]) bad++
     }
-    else if (bb[k] - qhi*so != CI[1, k] | bb[k] - qlo*so != CI[2, k]) bad++
+    else {
+      if (exact) {
+        lo = bb[k] - qhi*so
+        hi = bb[k] - qlo*so
+      }
+      else {
+        dq = wdp3_dq(v, sobs, al)
+        lo = bb[k] - dq[2]*so
+        hi = bb[k] - dq[1]*so
+        if (dq[2] < . & dq[2] == sobs) lo = 0
+        if (dq[1] < . & dq[1] == sobs) hi = 0
+      }
+      if (lo != CI[1, k] | hi != CI[2, k]) bad++
+    }
   }
   return(bad)
 }
@@ -277,7 +333,16 @@ program define chk3tab, rclass
     if `W'[`r', 4] != e(ri_p)[1, `kk'] local ++bad
     if `W'[`r', 5] != e(ri_ci)[1, `kk'] | `W'[`r', 6] != e(ri_ci)[2, `kk'] local ++bad
     if `W'[`r', 1] < . & `W'[`r', 4] >= . local ++bad
-    if `W'[`r', 4] < . & e(ri_kernel)[10, `kk'] != 1 & (`W'[`r', 5] >= . | `W'[`r', 6] >= .) local ++bad
+    * a sampled interval has endpoints only when k = floor(a(n + 1)) >= 1 (a the level's tail
+    * share, doubled under riabs, n the element's completed draws); below that count both are
+    * missing. An enumeration always has them
+    local kn 1
+    if "`e(ri_exact)'" != "1" {
+      local an = (100 - e(ri_level))/200*cond("`e(ri_pconv)'" == "absolute", 2, 1)*(e(ri_n)[1, `kk'] + 1)
+      local kn = cond(abs(`an' - round(`an')) <= 1e-12*abs(round(`an')), round(`an'), floor(`an'))
+    }
+    if `W'[`r', 4] < . & e(ri_kernel)[10, `kk'] != 1 & `kn' >= 1 & (`W'[`r', 5] >= . | `W'[`r', 6] >= .) local ++bad
+    if `kn' < 1 & (`W'[`r', 5] < . | `W'[`r', 6] < .) local ++bad
   }
   foreach sg in `e(wdid_sglist)' {
     cap confirm matrix e(wdidsgresults_`sg')
@@ -303,9 +368,11 @@ end
 
 * ri3out, log(<file>) label(<leg>) [fast]: reads the log of ONE randinf() run, live or replayed,
 * while e() still holds that run, and checks
-*  (a) the run prints exactly one estimation header and it ends "; Standard Errors: Analytic
-*      with Randomization Inference" (with fast: "Not Computed (Fast Mode) with Randomization
-*      Inference", fastnose typed without ritstat), which is also e(wdid_vcespec);
+*  (a) the run prints exactly one estimation header and it ends "; Standard Errors: analytic,
+*      cluster(<e(clustvar)>), with randomization inference" (with fast: "not computed (fast
+*      mode), with randomization inference", fastnose typed without ritstat), and
+*      e(wdid_vcespec) is "Analytic with Randomization Inference" (with fast: "Not Computed
+*      (Fast Mode) with Randomization Inference");
 *  (b) the non-blank lines after the last table line, up to the next command echo, are only:
 *      the across-subgroup equality lines, the risave() lines, and the two footer lines -
 *      "Randomization inference conducted with all X possible alternative assignments." (X =
@@ -323,7 +390,7 @@ void ri3o_scan(string scalar f)
   real scalar i, lb, nh, hb, p, nex, nca, no, nrf
   L = cat(f)
   L = subinstr(L, char(13), "")
-  want = st_local("want"); exl = st_local("exl"); cal = st_local("cal")
+  want = st_local("wantp"); exl = st_local("exl"); cal = st_local("cal")
   lb = 0; nh = 0; hb = 0; nrf = 0
   for (i = 1; i <= rows(L); i++) {
     if (strpos(L[i], "|") > 0) lb = i
@@ -340,7 +407,7 @@ void ri3o_scan(string scalar f)
     for (i = lb + 1; i <= rows(L); i++) {
       if (substr(L[i], 1, 2) == ". ") break
       if (strtrim(L[i]) == "") continue
-      if (strpos(L[i], "randomization inference p-value for joint test that all SGs have the same ") == 1) continue
+      if (strpos(L[i], "Randomization inference p-value for joint test that all SGs have the same ") == 1) continue
       if (strpos(L[i], "risave(") == 1 | strpos(L[i], "Caution: risave(") == 1) continue
       if (L[i] == exl) nex++
       else if (L[i] == cal) nca++
@@ -359,6 +426,8 @@ cap program drop ri3out
 program define ri3out, rclass
   syntax , log(string) label(string) [fast]
   local want = cond("`fast'" != "", "Not Computed (Fast Mode) with Randomization Inference", "Analytic with Randomization Inference")
+  * the printed field: the display spells the stored text as the other headers do, naming the cluster
+  local wantp = cond("`fast'" != "", "not computed (fast mode), with randomization inference", "analytic, cluster(`e(clustvar)'), with randomization inference")
   local X = strtrim(string(e(ri_reps), "%20.0f"))
   local F = strtrim(string(e(ri_failed), "%20.0f"))
   local exl "Randomization inference conducted with all `X' possible alternative assignments."
@@ -631,15 +700,18 @@ if `rc' == 0 {
   }
 }
 
-* ================= Q3: two seeds move every non-saturated p and bound ================
+* ================= Q3: two seeds move every non-saturated p and bound (reps(40): a sampled
+* interval needs at least 39 completed draws at level 95, and its endpoints are then the most
+* extreme draws; with more draws from this design's 70 assignments the k-th most extreme draw can
+* be the same assignment under both seeds, as at reps(80) on ES_att_pre2) ================
 mkri3 8 4 3
 set seed 103
-qui wooldid y i t ttre, att cluster(i) esprelength(2) espostlength(2) randinf(shuffle) reps(30)
+qui wooldid y i t ttre, att cluster(i) esprelength(2) espostlength(2) randinf(shuffle) reps(40)
 tempname S1
 matrix `S1' = e(wdidmainresults)
 mkri3 8 4 3
 set seed 104
-qui wooldid y i t ttre, att cluster(i) esprelength(2) espostlength(2) randinf(shuffle) reps(30)
+qui wooldid y i t ttre, att cluster(i) esprelength(2) espostlength(2) randinf(shuffle) reps(40)
 local moved 0
 local same 0
 forval r = 1/`=rowsof(`S1')' {
@@ -699,7 +771,7 @@ if `rc' == 0 {
   local lg = subinstr(`"`lg'"', char(13), "", .)
   local lg = subinstr(`"`lg'"', char(10) + "> ", "", .)
   local lg = subinstr(`"`lg'"', char(10), " ", .)
-  if strpos(`"`lg'"', "randomization inference p-value for joint test that all SGs have the same att: ") == 0 local ++bad
+  if strpos(`"`lg'"', "Randomization inference p-value for joint test that all SGs have the same att: ") == 0 local ++bad
   * pairwise contrast row att:1vs0.sg from the draws
   cap confirm matrix e(pwsgs)
   if _rc != 0 local ++bad
@@ -710,7 +782,7 @@ if `rc' == 0 {
     else {
       local ka = colnumb(e(ridist_b), "main_SG1_att")
       local kb = colnumb(e(ridist_b), "main_SG0_att")
-      mata: A = st_matrix("e(ridist_b)")[., (`ka', `kb')]; ok = rowmissing(A) :== 0; d = select(A[., 1] :- A[., 2], ok); n = rows(d); cd = st_matrix("e(ri_comparator_b)"); c0 = cd[`ka'] - cd[`kb']; p = min((1, 2*min(((1 + sum(d :<= c0 + wdp3_tol(c0)))/(n + 1), (1 + sum(d :>= c0 - wdp3_tol(c0)))/(n + 1))))); st_numscalar("__pc", p); v = sort(d, 1); st_numscalar("__lo", st_matrix("e(pwsgs)")[`rr', 1] - wdp3_q(v, 0.975)); st_numscalar("__hi", st_matrix("e(pwsgs)")[`rr', 1] - wdp3_q(v, 0.025))
+      mata: A = st_matrix("e(ridist_b)")[., (`ka', `kb')]; ok = rowmissing(A) :== 0; d = select(A[., 1] :- A[., 2], ok); n = rows(d); cd = st_matrix("e(ri_comparator_b)"); c0 = cd[`ka'] - cd[`kb']; p = min((1, 2*min(((1 + sum(d :<= c0 + wdp3_tol(c0)))/(n + 1), (1 + sum(d :>= c0 - wdp3_tol(c0)))/(n + 1))))); st_numscalar("__pc", p); v = sort(d, 1); dq = wdp3_dq(v, c0, 0.025); st_numscalar("__lo", (dq[2] < . & dq[2] == c0 ? 0 : st_matrix("e(pwsgs)")[`rr', 1] - dq[2])); st_numscalar("__hi", (dq[1] < . & dq[1] == c0 ? 0 : st_matrix("e(pwsgs)")[`rr', 1] - dq[1]))
       mata: st_numscalar("__off", (wdp3_q(v, 0.025) > 0 | wdp3_q(v, 0.975) < 0))
       if e(pwsgs)[`rr', 4] != __pc local ++bad
       if __off == 0 & (e(pwsgs)[`rr', 5] != __lo | e(pwsgs)[`rr', 6] != __hi) local ++bad
@@ -1003,7 +1075,7 @@ if _rc == 0 {
     if _rc != 0 local ++bad
     else {
       forval r = 1/`=rowsof(`CF')' {
-        mata: v = st_matrix("e(ridist_`nm')")[., `r']; v = select(v, v :< .); n = rows(v); c0 = st_matrix("e(ricmp_`nm')")[1, `r']; p = (n >= 2 & c0 < . ? min((1, 2*min(((1 + sum(v :<= c0 + wdp3_tol(c0)))/(n + 1), (1 + sum(v :>= c0 - wdp3_tol(c0)))/(n + 1))))) : .); st_numscalar("__pc", p); v = sort(v, 1); st_numscalar("__lo", (n >= 2 ? st_matrix("`CF'")[`r', 1] - wdp3_q(v, 0.975) : .)); st_numscalar("__hi", (n >= 2 ? st_matrix("`CF'")[`r', 1] - wdp3_q(v, 0.025) : .))
+        mata: v = st_matrix("e(ridist_`nm')")[., `r']; v = select(v, v :< .); n = rows(v); c0 = st_matrix("e(ricmp_`nm')")[1, `r']; p = (n >= 2 & c0 < . ? min((1, 2*min(((1 + sum(v :<= c0 + wdp3_tol(c0)))/(n + 1), (1 + sum(v :>= c0 - wdp3_tol(c0)))/(n + 1))))) : .); st_numscalar("__pc", p); v = sort(v, 1); dq = (n >= 2 ? wdp3_dq(v, c0, 0.025) : (., .)); st_numscalar("__lo", (n >= 2 ? (dq[2] < . & dq[2] == c0 ? 0 : st_matrix("`CF'")[`r', 1] - dq[2]) : .)); st_numscalar("__hi", (n >= 2 ? (dq[1] < . & dq[1] == c0 ? 0 : st_matrix("`CF'")[`r', 1] - dq[1]) : .))
         mata: st_numscalar("__off", (n >= 2 ? (wdp3_q(v, 0.025) > 0 | wdp3_q(v, 0.975) < 0) : 0))
         if `CF'[`r', 4] != __pc local ++bad
         if __pc < . & __off == 0 & (`CF'[`r', 5] != __lo | `CF'[`r', 6] != __hi) local ++bad
@@ -1341,6 +1413,8 @@ xrc Q15a 459 `rc'
 local lg = fileread("ri3_q15.txt")
 local lg = subinstr(`"`lg'"', char(13), "", .)
 local lg = subinstr(`"`lg'"', char(10) + "> ", "", .)
+* the refusal is an SMCL paragraph longer than the line: its continuation is indented 4
+local lg = subinstr(`"`lg'"', char(10) + "    ", " ", .)
 local lg = subinstr(`"`lg'"', char(10), " ", .)
 if strpos(`"`lg'"', "Error: for randomization inference, one of the following must hold: (1) the cluster variable is the cohort variable i, (2) all cohorts i are contained within clusters, or (3) clusters are contained within cohorts i and cohorts represent treatment onset groupings.") == 0 {
   dis as error "Q15b FAIL: the cluster-design refusal does not name the cause"
@@ -1496,7 +1570,7 @@ xrc Q21a 0 `rc'
 local q21st `e(ri_rngstate)'
 matrix Q21D1 = e(ridist_b)
 local lg = fileread("ri3_q21.txt")
-if strlen("`q21st'") < 100 | strpos(`"`lg'"', "projected for 20 replications)") == 0 {
+if strlen("`q21st'") < 100 | strpos(`"`lg'"', "projected for 20 rerandomizations)") == 0 {
   dis as error "Q21b FAIL: e(ri_rngstate) not posted or no runtime projection"
   global pf = $pf + 1
 }
@@ -2474,7 +2548,7 @@ foreach f in ri3_q39d.dta ri3_q39d.txt {
 * where the equality p-value and the pairwise p-value of the same two subgroups disagree. Each
 * log is read with its line breaks collapsed, since a footer line can wrap at linesize. A draw
 * that puts every treated state in one subgroup fails whole; the run takes 30 replications ====
-local q40eq "randomization inference p-value for joint test that all SGs have the same"
+local q40eq "Randomization inference p-value for joint test that all SGs have the same"
 mkstate3 1.5 4
 qui log using ri3_q40.txt, text replace name(p3)
 cap noi wooldid y i t ttre, att cluster(st) esprelength(1) espostlength(1) subgroups(sg) randinf(shuffle) reps(30) rseed(39)
@@ -2508,7 +2582,7 @@ if `rc' == 0 {
     if strpos(`"`lg'"', "`q40eq' att: ") == 0 local ++bad
     if strpos(`"`lg'"', "`q40eq' pre-treatment att: ") == 0 local ++bad
     * the analytic label is the RI label without its first words: strip the RI label first
-    local lgx = subinstr(`"`lg'"', "randomization inference p-value for joint test", "", .)
+    local lgx = subinstr(`"`lg'"', "Randomization inference p-value for joint test", "", .)
     if strpos(`"`lgx'"', "p-value for joint test that all SGs have the same") > 0 local ++bad
     if `bad' {
       dis as error "Q40b FAIL (`f'): `bad' check(s) - an equality line does not carry the randomization-inference label, or the analytic label prints"
@@ -2533,7 +2607,7 @@ if `rc' == 0 {
     dis as error "Q40c FAIL (VACUOUS): the analytic equality test is not posted on this fixture"
     global pf = $pf + 1
   }
-  else if strpos(`"`lg'"', "p-value for joint test that all SGs have the same att: ") == 0 | strpos(`"`lg'"', "randomization inference p-value for joint test") > 0 {
+  else if strpos(`"`lg'"', "p-value for joint test that all SGs have the same att: ") == 0 | strpos(`"`lg'"', "Randomization inference p-value for joint test") > 0 {
     dis as error "Q40c FAIL: the analytic run does not keep its own equality label"
     global pf = $pf + 1
   }
@@ -2570,7 +2644,7 @@ if `rc' == 0 {
   if e(joint_ame_allsgssame) >= . | e(joint_pre_ame_allsgssame) >= . local ++bad
   if strpos(`"`lg'"', "`q40eq' ame: ") == 0 local ++bad
   if strpos(`"`lg'"', "`q40eq' pre-treatment ame: ") == 0 local ++bad
-  local lgx = subinstr(`"`lg'"', "randomization inference p-value for joint test", "", .)
+  local lgx = subinstr(`"`lg'"', "Randomization inference p-value for joint test", "", .)
   if strpos(`"`lgx'"', "p-value for joint test that all SGs have the same") > 0 local ++bad
   dis "Q40d ame posted: post=" e(joint_ame_allsgssame) " pre=" e(joint_pre_ame_allsgssame)
   if `bad' {

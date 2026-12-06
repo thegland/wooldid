@@ -229,7 +229,10 @@ program define gt16scan, rclass
     if strpos(`"`macval(ln)'"', "Main ") == 1 & strpos(`"`macval(ln)'"', "Results (Full Estimation Sample):") > 0 & `lmain' == 0 local lmain `lno'
     if strpos(`"`macval(ln)'"', "Summary Stats on Outcome Variable") == 1 & `lss' == 0 local lss `lno'
     if `nblock' >= 1 & `inrows' < 3 {
-      if regexm(`"`macval(ln)'"', "^ +r[0-9]+ [|]") local inrows 1
+      if regexm(`"`macval(ln)'"', "^ +(pre|post)[0-9]+ [|]") local inrows 1
+      * a cohort's heading (i<value>) and the rule above it are part of the table
+      else if `inrows' == 1 & regexm(`"`macval(ln)'"', "^(i[0-9]+ +[|]|-+[+]-*$)") {
+      }
       else if `inrows' == 1 & `"`lt'"' != "" {
         local after `"`lt'"'
         local inrows 2
@@ -396,7 +399,9 @@ program define gt13scan, rclass
   file read `fh' ln
   while r(eof) == 0 {
     if strpos(`"`macval(ln)'"', "Cohort-by-Relative-Period Effects") > 0 local seen 1
-    if `seen' & regexm(`"`macval(ln)'"', "^ +r[0-9]+ [|]") {
+    * the event-study rows of the tables below carry the same row names: stop at their titles
+    if strpos(`"`macval(ln)'"', "Results (Full Estimation Sample):") > 0 | strpos(`"`macval(ln)'"', "Summary Stats on Outcome Variable") == 1 local seen 0
+    if `seen' & regexm(`"`macval(ln)'"', "^ +(pre|post)[0-9]+ [|]") {
       local ++rows
       local rest = substr(`"`macval(ln)'"', strpos(`"`macval(ln)'"', "|") + 1, .)
       local pt : word 7 of `rest'
@@ -583,6 +588,99 @@ foreach g16m in pl bs ri ss {
     }
     if "`g16m'" != "ss" & `ls16' != 0 {
       dis as error "I16 FAIL: `g16m' `g16w': summary statistics printed without summarystats"
+      local ++fails
+    }
+  }
+}
+
+* gt17scan <log>: reads a log of one wooldid call (live or replay) for the event-study
+* composition titles, matched only at the start of a line. r(lss) is the line of the first
+* "Summary Stats on Outcome Variable" title and r(lmain) that of the first main results title (as
+* in gt16scan); r(ncomp) counts the lines starting "Event-Study Composition by Horizon", r(lfirst)
+* and r(llast) are the first and last of them, r(nlate) counts those below the main results title,
+* and r(seq) lists them in print order: "full" for the full estimation sample's title, the value
+* for each subgroup's, "?" for any other form. Needs linesize 255 so each title is one log line
+cap program drop gt17scan
+program define gt17scan, rclass
+  args fn
+  local lss 0
+  local lmain 0
+  local ncomp 0
+  local lfirst 0
+  local llast 0
+  local nlate 0
+  local seq
+  local lno 0
+  tempname fh
+  file open `fh' using `fn', read text
+  file read `fh' ln
+  while r(eof) == 0 {
+    local ++lno
+    if strpos(`"`macval(ln)'"', "Main ") == 1 & strpos(`"`macval(ln)'"', "Results (Full Estimation Sample):") > 0 & `lmain' == 0 local lmain `lno'
+    if strpos(`"`macval(ln)'"', "Summary Stats on Outcome Variable") == 1 & `lss' == 0 local lss `lno'
+    if strpos(`"`macval(ln)'"', "Event-Study Composition by Horizon") == 1 {
+      local ++ncomp
+      if `lfirst' == 0 local lfirst `lno'
+      local llast `lno'
+      if `lmain' > 0 local ++nlate
+      * regexs() on a line of its own: a macro on the regexm() line expands before regexm() runs
+      if strpos(`"`macval(ln)'"', "Event-Study Composition by Horizon (Full Estimation Sample):") == 1 local seq `seq' full
+      else if regexm(`"`macval(ln)'"', "^Event-Study Composition by Horizon, Subgroup [^ ]+ == ([^ ]+):") {
+        local seq `seq' `=regexs(1)'
+      }
+      else local seq `seq' ?
+    }
+    file read `fh' ln
+  }
+  file close `fh'
+  return scalar lss = `lss'
+  return scalar lmain = `lmain'
+  return scalar ncomp = `ncomp'
+  return scalar lfirst = `lfirst'
+  return scalar llast = `llast'
+  return scalar nlate = `nlate'
+  return local seq `seq'
+end
+
+* ---- I17: the event-study composition tables belong to the descriptive block. With
+* summarystats (ss) on an event study with subgroups(), the full estimation sample's composition
+* title comes after the summary statistics title, each subgroup's follows it in sglist order, and
+* the main results title comes after them all, with no composition title below it; the replay is
+* held to the same checks. Without summarystats (no) no composition title prints, live or on the
+* replay, though e(escomp) and the subgroups' composition matrices are posted ----
+set linesize 255
+foreach g17m in ss no {
+  local g17o
+  if "`g17m'" == "ss" local g17o summarystats
+  use "`DATA'/dta_binary", clear
+  foreach g17w in live replay {
+    qui log using gt_g17.txt, text replace name(gt17)
+    if "`g17w'" == "live" cap noi wooldid y i t ttre, att cluster(i) esprelength(2) espostlength(2) subgroups(sg) iteffects `g17o'
+    else cap noi wooldid
+    local rc17 = _rc
+    qui log close gt17
+    gt17scan gt_g17.txt
+    local ls17 = r(lss)
+    local lm17 = r(lmain)
+    local nc17 = r(ncomp)
+    local lf17 = r(lfirst)
+    local ll17 = r(llast)
+    local nl17 = r(nlate)
+    local sq17 `r(seq)'
+    cap erase gt_g17.txt
+    local sgl17 `e(wdid_sglist)'
+    local sg17 : word 1 of `sgl17'
+    cap confirm matrix e(escomp)
+    local hc17 = (_rc == 0)
+    cap confirm matrix e(escomp_s`sg17')
+    local hs17 = (_rc == 0)
+    dis `"I17 `g17m' `g17w': rc=`rc17' summary stats line=`ls17' composition titles=`nc17' (lines `lf17' to `ll17', `nl17' below the main title) main title line=`lm17' order=[`sq17'] sglist=[`sgl17'] e(escomp)=`hc17' e(escomp_s`sg17')=`hs17'"'
+    if "`g17m'" == "ss" & (`rc17' != 0 | wordcount("`sgl17'") < 2 | "`sq17'" != "full `sgl17'" | `ls17' == 0 | `lf17' <= `ls17' | `lm17' <= `ll17' | `nl17' != 0) {
+      dis as error "I17 FAIL: `g17m' `g17w': the composition tables must print after the summary statistics and before the main results title, the full sample's first and then each subgroup's in sglist order"
+      local ++fails
+    }
+    if "`g17m'" == "no" & (`rc17' != 0 | `nc17' != 0 | `ls17' != 0 | `lm17' == 0 | `hc17' != 1 | `hs17' != 1) {
+      dis as error "I17 FAIL: `g17m' `g17w': without summarystats no composition table may print, though its matrices are posted"
       local ++fails
     }
   }

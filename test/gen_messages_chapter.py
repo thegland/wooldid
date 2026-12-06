@@ -25,8 +25,8 @@ def code_of(line):
 
 HEAD_IF=re.compile(r'\s*(?:\}\s*)?(else\s+)?if\s+(.*?)\s*\{\s*$')
 HEAD_ELSE=re.compile(r'\s*(?:\}\s*)?else\s*\{\s*$')
-INLINE_IF=re.compile(r'\s*(else\s+)?if\s+(.*?)\s+(?:(?:noi(?:sily)?|qui(?:etly)?|cap(?:ture)?)\s+)*(?:di|dis|display|local|c_local|exit|error)\b')
-INLINE_ELSE=re.compile(r'\s*else\s+(?:(?:noi(?:sily)?|qui(?:etly)?)\s+)*(?:di|dis|display|local|c_local)\b')
+INLINE_IF=re.compile(r'\s*(else\s+)?if\s+(.*?)\s+(?:(?:noi(?:sily)?|qui(?:etly)?|cap(?:ture)?|wooldid_lead)\s+)*(?:di|dis|display|local|c_local|exit|error)\b')
+INLINE_ELSE=re.compile(r'\s*else\s+(?:(?:noi(?:sily)?|qui(?:etly)?|wooldid_lead)\s+)*(?:di|dis|display|local|c_local)\b')
 
 def neg(conds):
     return " & ".join("not (" + c + ")" for c in conds)
@@ -169,23 +169,29 @@ def full_cond(i, fallback):
     if _cc[p] and not own: own=fallback
     return join_and([_cc[p], own])
 
+# a message printed as an SMCL paragraph ({p 0 4 2}...{p_end}, values kept whole in {bind:...})
+# is listed with its words only
+PARA=r'(?:\{p(?: [0-9]+)*\})?'
+def unsmcl(s):
+    s=re.sub(r'\{p(?: [0-9]+)*\}|\{p_end\}', '', s)
+    return re.sub(r'\{bind:([^{}]*)\}', r'\1', s)
 def body(l):
     s=l.strip()
-    m=re.search(r'"((?:Caution|Note)[:\s].*)"\s*$', s)   # to the LAST quote: keeps embedded expression pieces
-    if m: return m.group(1)
+    m=re.search(r'"'+PARA+r'((?:Caution|Note)[:\s].*)"\s*$', s)   # to the LAST quote: keeps embedded expression pieces
+    if m: return unsmcl(m.group(1))
     m=re.search(r"local \S+ (.*)$", s); return m.group(1) if m else s
 CAUT_FB='(unconditional at that point)'; ERR_FB='(see the preceding lines of the program)'
 caut=[]; errs=[]
 for i,l in enumerate(ado):
     if re.match(r'\s*\*', l): continue
-    if re.search(r'\bdi(s|splay)?\b', l) and re.search(r'"(Caution|Note)[:\s]', l):
+    if re.search(r'\bdi(s|splay)?\b', l) and re.search(r'"'+PARA+r'(Caution|Note)[:\s]', l):
         caut.append((prog[i], full_cond(i, CAUT_FB), body(l)))
     elif re.match(r'\s*(?:(?:else\s+)?if\s+.*?\s+|else\s+)?local (wdbc`wdbncaut\'|wdpc`ncaut\'|imdegmsg)\s', l):
         caut.append((prog[i], full_cond(i, CAUT_FB), body(l)))
     elif re.search(r'\bc_local (wdb_save_l1|wdp_save_l[123])\s+"Caution:', l):
         caut.append((prog[i], full_cond(i, CAUT_FB), body(l)))
     elif re.search(r'\bdi(s|splay)?\s+as\s+err(or)?\b', l):
-        m=re.search(r'"([^"]*)"', l); b=m.group(1) if m else l.strip()
+        m=re.search(r'"([^"]*)"', l); b=unsmcl(m.group(1)) if m else l.strip()
         if b.startswith("Note") or b.startswith("Caution"): continue
         errs.append((prog[i], full_cond(i, ERR_FB), b))
 def esc(s): return s.replace("|","\\|").replace("\n"," ")

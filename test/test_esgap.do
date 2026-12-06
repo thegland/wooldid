@@ -150,7 +150,8 @@ end
 * post-treatment horizons only: the dashed pair breaks too, and the ES_att figure keeps its plain
 * command with the band ----
 local B y i t ttre, contreat(intensity) contreatcontrols(basic) esprelength(2) makeplots
-local RI randinf(shuffle) reps(30) rseed(5)
+* a sampled randomization-inference interval needs at least 39 completed draws at level 95
+local RI randinf(shuffle) reps(80) rseed(5)
 foreach lg in G1 G2 G3 G4 G5 {
   if "`lg'" == "G1" local o cluster(i) `RI' espostlength(2)
   if "`lg'" == "G2" local o cluster(i) `RI' espostlength(2) fastnose
@@ -261,75 +262,43 @@ else dis as result "G6 PASS"
 local fails = `fails' + (`bad' > 0)
 graph drop _all
 
-* ---- G7: a broken figure with a simultaneous band. An analytic run, cluster(pid),
-* simultaneousbands, every treated person at a zero dose one period after onset: ES_ame post1 is
-* a structural zero (pattern asserted), and post2, between it and the end of the axis, has an
-* interval and a stored band (asserted). post2 gets the capped spike of its interval and, after
-* it, a dashed capped spike whose serset holds post2 alone with the stored band's endpoints; the
-* ES_att figure keeps the plain command with the band ----
+* ---- G7: every treated person at a zero dose one period after onset, analytic, cluster(pid),
+* simultaneousbands. A treated cohort-period cell whose dose is zero throughout is dropped as a
+* constant-dose cell: the run prints the dropped-cell caution once (6 cells), posts
+* e(contreat_ndropcells) 6 and e(N_dropped) 24, and relative period 1 leaves the event study (no
+* post1 row in either family); both figures keep the plain command with the band ----
 mkesg 0
 qui replace intensity = 0 if t == ttre + 1 & ttre < .
 graph drop _all
 rmesg esg7
 local bad 0
+cap log close esg7l
+qui log using esg7_log.txt, text replace name(esg7l)
 cap noi wooldid `B' cluster(pid) espostlength(3) simultaneousbands saveplots(esg7)
 local rc = _rc
+qui log close esg7l
 if `rc' != 0 local ++bad
 else {
-  espat e(wdidmainresults) ES_ame
-  if "`r(pat)'" != "EEEeE" {
-    dis as error "G7 precondition not met: ES_ame pattern `r(pat)' (want EEEeE)"
+  local g7c "Caution: estimability checks found 6 treated cohort-period cell(s) with no within-cell variation in intensity, causing them to be dropped."
+  local g7l = fileread("esg7_log.txt")
+  local g7n = (strlen(`"`g7l'"') - strlen(subinstr(`"`g7l'"', "`g7c'", "", .)))/strlen("`g7c'")
+  if `g7n' != 1 | e(contreat_ndropcells) != 6 | e(N_dropped) != 24 {
+    dis as error "G7: dropped-cell caution `g7n' (want 1), e(contreat_ndropcells) " e(contreat_ndropcells) " (want 6), e(N_dropped) " e(N_dropped) " (want 24)"
     local ++bad
   }
-  local blo .
-  local bhi .
-  cap confirm matrix e(esband_ame)
-  if _rc == 0 {
-    tempname SB
-    matrix `SB' = e(esband_ame)
-    forval c = 1/`=colsof(`SB')' {
-      if `SB'[3, `c'] == 2 {
-        local blo = `SB'[1, `c']
-        local bhi = `SB'[2, `c']
-      }
-    }
-  }
-  if `blo' >= . | `bhi' >= . {
-    dis as error "G7 precondition not met: no stored ES_ame band at relyr 2"
+  local rn : rowfullnames e(wdidmainresults)
+  if strpos("`rn'", "ES_att:post1") | strpos("`rn'", "ES_ame:post1") | !strpos("`rn'", "ES_ame:post2") {
+    dis as error "G7: relative period 1 still in the event study, or post2 missing: `rn'"
     local ++bad
   }
-  esbrk "esg7_ES_ame.gph" "2" 6 1 1
+  espln "esg7_ES_ame.gph" 1
   local bad = `bad' + r(bad)
-  * the two capped spikes share the figure's first serset (one row, relyr 2); the serset renames
-  * the band variables, so they are the two besides lb, ub and relyr, in that order: the stored
-  * endpoints
-  local got 0
-  preserve
-  cap noi {
-    serset clear
-    graph use "esg7_ES_ame.gph", nodraw
-    serset set 0
-    serset use, clear
-    qui ds lb ub relyr, not
-    local sbv `r(varlist)'
-    if _N == 1 & wordcount("`sbv'") == 2 {
-      local v1 : word 1 of `sbv'
-      local v2 : word 2 of `sbv'
-      if relyr[1] == 2 & reldif(`v1'[1], `blo') < 1e-12 & reldif(`v2'[1], `bhi') < 1e-12 local got 1
-    }
-  }
-  restore
-  cap graph drop _all
-  serset clear
-  if !`got' {
-    dis as error "  esg7_ES_ame.gph: no dashed capped spike at relyr 2 holding the stored band"
-    local ++bad
-  }
   espln "esg7_ES_att.gph" 1
   local bad = `bad' + r(bad)
   esdta "esg7_ES.dta"
   local bad = `bad' + r(bad)
 }
+cap erase esg7_log.txt
 rmesg esg7
 if `bad' dis as error "G7 FAIL: rc=`rc' bad=`bad'"
 else dis as result "G7 PASS"

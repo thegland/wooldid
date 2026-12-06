@@ -1,9 +1,14 @@
 * Targeted suite for the pretrendtest() display:
-* - the block's last text line names the family it reports (att_it, also for an att_i request)
+* - the block's last text line names the family it reports (att_it); a request with neither att nor att_it
+*   (att_i, att_itime) is refused with one line and posts nothing, ahead of the esfixedbaseperiod and
+*   randinf() refusals, and att_i beside att adds no family
 * - below-size power levels report mdt_indiv/bias_indiv = 0 (boundary answer)
+* - after the power table: the likelihood ratios and Bayes factors with their two definition lines,
+*   and the expected event study after passing the individual-coefficient pre-test
 * - escomp coverage scalars displayed under summarystats
 * - T9 to T14: the exact text of the block (one family, several families, one pre-treatment
-*   coefficient, five, poisson), its lines 2 to 4 rebuilt from e(roth_*) under the
+*   coefficient, five, poisson; one blank line before the likelihood-ratio lead-in and before
+*   the expected-path lead-in, two between family blocks), its lines 2 to 4 rebuilt from e(roth_*) under the
 *   documented formats, no line of the former display, and the e(roth_power_<family>) columns; at five
 *   coefficients the pre-test size and mdt_indiv against the exact quadrature
 * Run from test/: "<stata>" -e do test_ptpdisp.do -> PTPDISP_ALL_PASS
@@ -57,22 +62,24 @@ program define ptpd_seq, rclass
 end
 
 * ptpd_exp <family> <number of families>: r(l1) to r(l5), the block's text lines rebuilt from e()
-* under the documented formats - joint test F(keff, df_r) with W/keff at %8.0g (chi2(keff) with W
-* when there is no residual df), p at %6.4f; slope, se and CI bounds at %9.0g with the level() text;
-* the pre-test size at %6.4f, or "not computed" when e(roth_nissize_<family>) is not posted.
-* r(l2) is empty with one pre-treatment coefficient
+* under the documented formats - joint test F(keff, df_r) with W/keff at %32.2f (chi2(keff) with W
+* when there is no residual df; fixed notation, so a large statistic keeps its two decimals), p at
+* %8.3f; slope, se and CI bounds at %9.0g with the level() text; the pre-test size at %6.4f, or
+* "not computed" when e(roth_nissize_<family>) is not posted. r(l2) is empty with one
+* pre-treatment coefficient
 cap program drop ptpd_exp
 program define ptpd_exp, rclass
   args fam nfam
-  local lab = cond("`fam'" == "att", "ATT", cond("`fam'" == "att_it", "ATT_it", cond("`fam'" == "ame", "AME", "AME_it")))
-  if `nfam' > 1 return local l1 "Pre-trend Testing Suite (Roth 2022), `lab':"
-  else return local l1 "Pre-trend Testing Suite (Roth 2022):"
+  * the family as the rest of the output names it
+  local lab `fam'
+  if `nfam' > 1 return local l1 "Pre-trend Testing Suite, `lab':"
+  else return local l1 "Pre-trend Testing Suite:"
   local k = e(roth_npre_`fam')
   local keff = e(roth_keff_`fam')
   local dfr = e(df_r)
-  local jp = strtrim(string(e(roth_prep_`fam'), "%6.4f"))
-  local jf = strtrim(string(e(roth_W_`fam')/`keff', "%8.0g"))
-  local jc = strtrim(string(e(roth_W_`fam'), "%8.0g"))
+  local jp = strtrim(string(e(roth_prep_`fam'), "%8.3f"))
+  local jf = strtrim(string(e(roth_W_`fam')/`keff', "%32.2f"))
+  local jc = strtrim(string(e(roth_W_`fam'), "%32.2f"))
   if `k' > 1 & `dfr' < . return local l2 "Joint test of pre-treatment relative period coefficients: F(`keff', `dfr') = `jf', p = `jp'"
   else if `k' > 1 return local l2 "Joint test of pre-treatment relative period coefficients: chi2(`keff') = `jc', p = `jp'"
   local sl = strtrim(string(e(roth_slope_`fam'), "%9.0g"))
@@ -90,7 +97,7 @@ program define ptpd_exp, rclass
   }
   else local ns not computed
   return local l4 "Probability`sim' that a pre-treatment coefficient is statistically significant given no pre-trend: `ns'"
-  return local l5 "Minimum detectable trends by power level and implied biases in post-treatment `lab':"
+  return local l5 "Minimum detectable trends by power level and implied biases in post-treatment `lab', given the pre-test is passed:"
 end
 
 * ptpd_famchk <file> <family> <number of families>: r(n) is the number of times the family's text
@@ -109,7 +116,7 @@ program define ptpd_famchk, rclass
 end
 
 * ptpd_block <file>: r(block) is the pretrendtest() output of a closed text log - the lines from the
-* first "Pre-trend Testing Suite (Roth 2022)" line up to the next echoed command or the end of the
+* first "Pre-trend Testing Suite" line up to the next echoed command or the end of the
 * file, trailing blanks and trailing blank lines dropped, joined by char(10); r(nlines) counts them
 cap program drop ptpd_block
 program define ptpd_block, rclass
@@ -123,7 +130,7 @@ program define ptpd_block, rclass
   file read `fh' line
   while r(eof) == 0 {
     local line = rtrim(`"`macval(line)'"')
-    if strpos(`"`macval(line)'"', "Pre-trend Testing Suite (Roth 2022)") == 1 & `on' == 0 local on 1
+    if strpos(`"`macval(line)'"', "Pre-trend Testing Suite") == 1 & `on' == 0 local on 1
     else if `on' == 1 & substr(`"`macval(line)'"', 1, 2) == ". " local on 2
     if `on' == 1 {
       local ++nl
@@ -209,7 +216,7 @@ end
 * the former display's lines (texts and column names), for T14; defined before any log opens
 local ngone `" "Pre-Trend Power Diagnostics" "GLS linear pre-trend fit" "slope = " "joint pre-trend test:" "weighted mean post-treatment relative period (hbar)" "minimum detectable linear trend, and the bias" "pooled estimand if it continued into the post-treatment period" "stands in for the requested" "mdt_nis and the NIS-test size are omitted" "Both pre-tests are at the 5% level" "on the linear-index (xb) scale, and so are these diagnostics" "mdt_wald" "mdt_nis" "bias_wald" "bias_nis" "more than 4 pre-treatment coefficients" "'
 
-* ---- T1: att_it-only request - one block: line 1 without a family name, last text line names ATT_it ----
+* ---- T1: att_it-only request - one block: line 1 without a family name, last text line names att_it ----
 use "`DATA'/dta_binary", clear
 qui log using ptpd_t1.txt, text replace name(ptpd)
 cap noi wooldid y i t ttre, att_it cluster(i) esfixedbaseperiod esprelength(3) espostlength(3) pretrendtest(80)
@@ -222,35 +229,135 @@ if `rc1' != 0 {
 else {
   ptpd_famchk ptpd_t1.txt att_it 1
   if r(n) != 1 {
-    dis as error "T1 FAIL: the one-family att_it block (line 1 unlabelled, last text line naming ATT_it) printed " r(n) " times (want 1)"
+    dis as error "T1 FAIL: the one-family att_it block (line 1 unlabelled, last text line naming att_it) printed " r(n) " times (want 1)"
     local ++fails
   }
 }
 
-* ---- T2: att_i-only request - the block reports att_it, and its last text line says so ----
+* ptpd_ref <file> <estimands>: clears e(), then runs T2's request with the given estimands under a
+* text log of its own, opened and closed inside the program so that no command is echoed into it.
+* r(rc) is the return code, r(posted) is 1 when the run left e(cmd) set, r(n) counts the lines that
+* are the refusal and r(other) the other non-blank lines
+cap program drop ptpd_ref
+program define ptpd_ref, rclass
+  gettoken lf 0 : 0
+  ereturn clear
+  qui log using `"`lf'"', text replace name(ptpdr)
+  cap noi wooldid y i t ttre, `0' cluster(i) esfixedbaseperiod esprelength(3) espostlength(3) pretrendtest(80)
+  local rc = _rc
+  qui log close ptpdr
+  return scalar posted = `"`e(cmd)'"' != ""
+  local msg "Error: pretrendtest() requires att or att_it."
+  local n 0
+  local other 0
+  tempname fh
+  file open `fh' using `"`lf'"', read text
+  file read `fh' line
+  while r(eof) == 0 {
+    local t = strtrim(`"`macval(line)'"')
+    if `"`macval(t)'"' == "`msg'" local ++n
+    else if `"`macval(t)'"' != "" local ++other
+    file read `fh' line
+  }
+  file close `fh'
+  return scalar rc = `rc'
+  return scalar n = `n'
+  return scalar other = `other'
+end
+
+* ---- T2: a request with neither att nor att_it has no family to diagnose, so pretrendtest() is
+* refused before anything runs: att_i, att_itime, and the two together each give rc 198 and the one
+* line "Error: pretrendtest() requires att or att_it.", with nothing else printed (no clustering
+* caution, no results, no block) and nothing posted in e(). att_i beside att (T2d) runs, and
+* diagnoses the att family alone: one block, no e(roth_power_<family>) for att_it, ame or ame_it ----
 use "`DATA'/dta_binary", clear
-qui log using ptpd_t2.txt, text replace name(ptpd)
-cap noi wooldid y i t ttre, att_i cluster(i) esfixedbaseperiod esprelength(3) espostlength(3) pretrendtest(80)
+foreach leg in "ptpd_t2 att_i" "ptpd_t2b att_itime" "ptpd_t2c att_i att_itime" {
+  gettoken lf req : leg
+  ptpd_ref `lf'.txt `req'
+  if r(rc) != 198 | r(posted) | r(n) != 1 | r(other) {
+    dis as error "T2 FAIL: [`req'] rc=" r(rc) " e() posted=" r(posted) " refusal lines=" r(n) " other lines=" r(other) " (want 198 0 1 0)"
+    local ++fails
+  }
+  if "`lf'" != "ptpd_t2" cap erase `lf'.txt
+}
+use "`DATA'/dta_binary", clear
+qui log using ptpd_t2d.txt, text replace name(ptpd)
+cap noi wooldid y i t ttre, att att_i cluster(i) esfixedbaseperiod esprelength(3) espostlength(3) pretrendtest(80)
 local rc2 = _rc
 qui log close ptpd
-if `rc2' != 0 {
-  dis as error "T2 FAIL: rc=" `rc2'
+local t2m 0
+foreach fam in att_it ame ame_it {
+  cap confirm matrix e(roth_power_`fam')
+  if _rc == 0 local ++t2m
+}
+cap confirm matrix e(roth_power_att)
+local t2a = _rc == 0
+local lg2 = fileread("ptpd_t2d.txt")
+local hd2 "Pre-trend Testing Suite"
+local t2b = (strlen(`"`lg2'"') - strlen(subinstr(`"`lg2'"', "`hd2'", "", .)))/strlen("`hd2'")
+ptpd_famchk ptpd_t2d.txt att 1
+local t2f = r(n)
+if `rc2' != 0 | !`t2a' | `t2m' | `t2b' != 1 | `t2f' != 1 {
+  dis as error "T2d FAIL: att att_i request: rc=`rc2' e(roth_power_att) posted=`t2a' other families posted=`t2m' blocks=`t2b' att block=`t2f' (want 0 1 0 1 1)"
   local ++fails
 }
-else {
-  cap confirm matrix e(roth_power_att_it)
-  local t2m = _rc == 0
-  ptpd_famchk ptpd_t2.txt att_it 1
-  if r(n) != 1 | !`t2m' {
-    dis as error "T2 FAIL: att_i request: e(roth_power_att_it) posted=`t2m', att_it block printed " r(n) " times (want 1)"
+cap erase ptpd_t2d.txt
+
+* ---- T2e to T2h: the order of the refusals. The att-or-att_it refusal comes before the
+* esfixedbaseperiod refusal and the randinf() refusal, so an att_i request without esfixedbaseperiod
+* (T2e) or with randinf() (T2f) gets the one line of T2, while the same requests with att keep their
+* own refusal (T2g, T2h). Each leg: rc 198, the expected line once, no other line, nothing posted ----
+* ptpd_ord <file> "<line>" <options>: as ptpd_ref, but runs wooldid y i t ttre with the given
+* options alone; r(n) counts the lines that are <line>, and r(first) is the first non-blank line
+cap program drop ptpd_ord
+program define ptpd_ord, rclass
+  gettoken lf 0 : 0
+  gettoken msg 0 : 0
+  ereturn clear
+  qui log using `"`lf'"', text replace name(ptpdr)
+  cap noi wooldid y i t ttre, `0'
+  local rc = _rc
+  qui log close ptpdr
+  return scalar posted = `"`e(cmd)'"' != ""
+  local n 0
+  local other 0
+  local first
+  tempname fh
+  file open `fh' using `"`lf'"', read text
+  file read `fh' line
+  while r(eof) == 0 {
+    local t = strtrim(`"`macval(line)'"')
+    if `"`macval(t)'"' == `"`msg'"' local ++n
+    else if `"`macval(t)'"' != "" local ++other
+    if `"`macval(first)'"' == "" local first `"`macval(t)'"'
+    file read `fh' line
+  }
+  file close `fh'
+  return scalar rc = `rc'
+  return scalar n = `n'
+  return scalar other = `other'
+  return local first `"`macval(first)'"'
+end
+local oatt "Error: pretrendtest() requires att or att_it."
+local oesf "Error: pretrendtest() requires esfixedbaseperiod."
+local ori "Error: randinf() is not compatible with pretrendtest()."
+foreach leg in "T2e oatt att_i" "T2f oatt att_i esfixedbaseperiod randinf(shuffle) reps(20)" "T2g oesf att" "T2h ori att esfixedbaseperiod randinf(shuffle) reps(20)" {
+  gettoken tag rest : leg
+  gettoken m req : rest
+  use "`DATA'/dta_binary", clear
+  ptpd_ord ptpd_ord.txt "``m''" `req' cluster(i) esprelength(3) espostlength(3) pretrendtest(80)
+  if r(rc) != 198 | r(posted) | r(n) != 1 | r(other) {
+    dis as error "`tag' FAIL: [`req'] rc=" r(rc) " e() posted=" r(posted) " expected lines=" r(n) " other lines=" r(other) " (want 198 0 1 0); first line: `r(first)'"
     local ++fails
   }
 }
+cap erase ptpd_ord.txt
 
-* ---- T3: live vs replay - the whole pretrendtest() block, line for line ----
+* ---- T3: live vs replay - the whole pretrendtest() block, line for line (an att_it request; a
+* request without att or att_it is refused, T2) ----
 use "`DATA'/dta_binary", clear
 qui log using ptpd_t3a.txt, text replace name(ptpd)
-cap noi wooldid y i t ttre, att_i cluster(i) esfixedbaseperiod esprelength(3) espostlength(3) pretrendtest(80)
+cap noi wooldid y i t ttre, att_it cluster(i) esfixedbaseperiod esprelength(3) espostlength(3) pretrendtest(80)
 qui log close ptpd
 qui log using ptpd_t3b.txt, text replace name(ptpd)
 cap noi wooldid
@@ -346,8 +453,8 @@ foreach leg in "T8a 1 1 0" "T8b 1 2 ." {
 * after it is closed, and no expected string is in a command run while a log is open, so an echoed
 * command cannot match.
 * T14 then checks that no line of the former display prints in any log of this file
-local n1hd "Pre-trend Testing Suite (Roth 2022):"
-local nlab "Pre-trend Testing Suite (Roth 2022), "
+local n1hd "Pre-trend Testing Suite:"
+local nlab "Pre-trend Testing Suite, "
 local njt "Joint test of pre-treatment relative period coefficients:"
 
 * ---- T9: one family - line 1 without a family name; joint test, slope, pre-test size, table ----
@@ -358,12 +465,36 @@ local rcl = _rc
 cap noi wooldid
 local rcr = _rc
 qui log close ptpd
-ptpd_seq ptpd_n1.txt "" "Pre-trend Testing Suite (Roth 2022):" "Joint test of pre-treatment relative period coefficients: F(3, 319) = .519727, p = 0.6690" ///
+ptpd_seq ptpd_n1.txt "" ///
+  "Pre-trend Testing Suite:" ///
+  "Joint test of pre-treatment relative period coefficients: F(3, 319) = 0.52, p = 0.669" ///
   "Pre-trend slope fit on pre-treatment coefficients: -.0196909 (.0307502); 95% CI -.0801896 to .0408079" ///
   "Probability that a pre-treatment coefficient is statistically significant given no pre-trend: 0.1303" ///
-  "Minimum detectable trends by power level and implied biases in post-treatment ATT:" "" ///
-  "             |        power     mdt_joint     mdt_indiv    bias_joint    bias_indiv" "-------------+---------------------------------------------------------------------" ///
-  "         p80 |           80         .1022        .08505         .3529         .2938" ""
+  "Minimum detectable trends by power level and implied biases in post-treatment att, given the pre-test is passed:" ///
+  "" ///
+  "             |      power   mdt_joint   mdt_indiv  bias_joint  bias_indiv" ///
+  "-------------+-----------------------------------------------------------" ///
+  "         p80 |         80       .1022      .08505       .3861       .3449" ///
+  "" ///
+  "Likelihood ratios and Bayes factors at those trends:" ///
+  "" ///
+  "             |     lr_joint      lr_indiv      bf_joint      bf_indiv" ///
+  "-------------+-------------------------------------------------------" ///
+  "         p80 |      .000478       .003712         .2105           .23" ///
+  "Likelihood ratio: likelihood of the pre-treatment coefficients under the trend, relative to no trend." ///
+  "Bayes factor: P(pass | trend) / P(pass | no trend), where pass means the pre-test does not reject." ///
+  "" ///
+  "Expected event study after passing the individual-coefficient pre-test, at each mdt_indiv trend:" ///
+  "" ///
+  "             |     relyr   estimate  trend_p80  after_p80" ///
+  "-------------+-------------------------------------------" ///
+  "        pre4 |        -4      .0538     -.2552     -.1292" ///
+  "        pre3 |        -3      .1826     -.1701    -.07999" ///
+  "        pre2 |        -2      .1215    -.08505   -.005806" ///
+  "        pre1 |        -1          0          0          0" ///
+  "       post0 |         0      .9719     .08505      .1684" ///
+  "       post1 |         1      .8944      .1701      .2491" ///
+  ""
 local n1txt = r(n)
 ptpd_famchk ptpd_n1.txt att 1
 local n1exp = r(n)
@@ -376,7 +507,7 @@ if `rcl' != 0 | `rcr' != 0 | `n1txt' != 2 | `n1exp' != 2 | !`n1col' | `n1lab' {
 }
 
 * ---- T10: two families at level(92.5) and two power levels - line 1 and the last text line of each
-* block carry the family label; the slope CI is labelled 92.5% ----
+* block carry the family name; two blank lines between the blocks; the slope CI is labelled 92.5% ----
 use "`DATA'/dta_binary", clear
 qui log using ptpd_n2.txt, text replace name(ptpd)
 cap noi wooldid y i t ttre, att att_it esfixedbaseperiod esprelength(3) espostlength(2) pretrendtest(80 90) level(92.5)
@@ -384,20 +515,70 @@ local rcl = _rc
 cap noi wooldid
 local rcr = _rc
 qui log close ptpd
-ptpd_seq ptpd_n2.txt "" "Pre-trend Testing Suite (Roth 2022), ATT:" "Joint test of pre-treatment relative period coefficients: F(3, 319) = .519727, p = 0.6690" ///
+ptpd_seq ptpd_n2.txt "" ///
+  "Pre-trend Testing Suite, att:" ///
+  "Joint test of pre-treatment relative period coefficients: F(3, 319) = 0.52, p = 0.669" ///
   "Pre-trend slope fit on pre-treatment coefficients: -.0196909 (.0307502); 92.5% CI -.0746199 to .0352382" ///
   "Probability that a pre-treatment coefficient is statistically significant given no pre-trend: 0.1303" ///
-  "Minimum detectable trends by power level and implied biases in post-treatment ATT:" "" ///
-  "             |        power     mdt_joint     mdt_indiv    bias_joint    bias_indiv" "-------------+---------------------------------------------------------------------" ///
-  "         p80 |           80         .1022        .08505         .3529         .2938" ///
-  "         p90 |           90         .1165        .09933         .4024         .3432" "" ///
-  "Pre-trend Testing Suite (Roth 2022), ATT_it:" "Joint test of pre-treatment relative period coefficients: F(3, 319) = .519727, p = 0.6690" ///
+  "Minimum detectable trends by power level and implied biases in post-treatment att, given the pre-test is passed:" ///
+  "" ///
+  "             |      power   mdt_joint   mdt_indiv  bias_joint  bias_indiv" ///
+  "-------------+-----------------------------------------------------------" ///
+  "         p80 |         80       .1022      .08505       .3861       .3449" ///
+  "         p90 |         90       .1165      .09933       .4444       .4054" ///
+  "" ///
+  "Likelihood ratios and Bayes factors at those trends:" ///
+  "" ///
+  "             |     lr_joint      lr_indiv      bf_joint      bf_indiv" ///
+  "-------------+-------------------------------------------------------" ///
+  "         p80 |      .000478       .003712         .2105           .23" ///
+  "         p90 |    .00006782       .000685         .1053          .115" ///
+  "Likelihood ratio: likelihood of the pre-treatment coefficients under the trend, relative to no trend." ///
+  "Bayes factor: P(pass | trend) / P(pass | no trend), where pass means the pre-test does not reject." ///
+  "" ///
+  "Expected event study after passing the individual-coefficient pre-test, at each mdt_indiv trend:" ///
+  "" ///
+  "             |     relyr   estimate  trend_p80  after_p80  trend_p90  after_p90" ///
+  "-------------+-----------------------------------------------------------------" ///
+  "        pre4 |        -4      .0538     -.2552     -.1292      -.298     -.1381" ///
+  "        pre3 |        -3      .1826     -.1701    -.07999     -.1987    -.08791" ///
+  "        pre2 |        -2      .1215    -.08505   -.005806    -.09933   -.001564" ///
+  "        pre1 |        -1          0          0          0          0          0" ///
+  "       post0 |         0      .9719     .08505      .1684     .09933      .2024" ///
+  "       post1 |         1      .8944      .1701      .2491      .1987      .2965" ///
+  "" ///
+  "" ///
+  "Pre-trend Testing Suite, att_it:" ///
+  "Joint test of pre-treatment relative period coefficients: F(3, 319) = 0.52, p = 0.669" ///
   "Pre-trend slope fit on pre-treatment coefficients: -.0196909 (.0307502); 92.5% CI -.0746199 to .0352382" ///
   "Probability that a pre-treatment coefficient is statistically significant given no pre-trend: 0.1303" ///
-  "Minimum detectable trends by power level and implied biases in post-treatment ATT_it:" "" ///
-  "             |        power     mdt_joint     mdt_indiv    bias_joint    bias_indiv" "-------------+---------------------------------------------------------------------" ///
-  "         p80 |           80         .1022        .08505         .3529         .2938" ///
-  "         p90 |           90         .1165        .09933         .4024         .3432" ""
+  "Minimum detectable trends by power level and implied biases in post-treatment att_it, given the pre-test is passed:" ///
+  "" ///
+  "             |      power   mdt_joint   mdt_indiv  bias_joint  bias_indiv" ///
+  "-------------+-----------------------------------------------------------" ///
+  "         p80 |         80       .1022      .08505       .3861       .3449" ///
+  "         p90 |         90       .1165      .09933       .4444       .4054" ///
+  "" ///
+  "Likelihood ratios and Bayes factors at those trends:" ///
+  "" ///
+  "             |     lr_joint      lr_indiv      bf_joint      bf_indiv" ///
+  "-------------+-------------------------------------------------------" ///
+  "         p80 |      .000478       .003712         .2105           .23" ///
+  "         p90 |    .00006782       .000685         .1053          .115" ///
+  "Likelihood ratio: likelihood of the pre-treatment coefficients under the trend, relative to no trend." ///
+  "Bayes factor: P(pass | trend) / P(pass | no trend), where pass means the pre-test does not reject." ///
+  "" ///
+  "Expected event study after passing the individual-coefficient pre-test, at each mdt_indiv trend:" ///
+  "" ///
+  "             |     relyr   estimate  trend_p80  after_p80  trend_p90  after_p90" ///
+  "-------------+-----------------------------------------------------------------" ///
+  "        pre4 |        -4      .0538     -.2552     -.1292      -.298     -.1381" ///
+  "        pre3 |        -3      .1826     -.1701    -.07999     -.1987    -.08791" ///
+  "        pre2 |        -2      .1215    -.08505   -.005806    -.09933   -.001564" ///
+  "        pre1 |        -1          0          0          0          0          0" ///
+  "       post0 |         0      .9719     .08505      .1684     .09933      .2024" ///
+  "       post1 |         1      .8944      .1701      .2491      .1987      .2965" ///
+  ""
 local n2txt = r(n)
 ptpd_famchk ptpd_n2.txt att 2
 local n2a = r(n)
@@ -422,12 +603,33 @@ local rcl = _rc
 cap noi wooldid
 local rcr = _rc
 qui log close ptpd
-ptpd_seq ptpd_n3.txt "" "Pre-trend Testing Suite (Roth 2022):" ///
+ptpd_seq ptpd_n3.txt "" ///
+  "Pre-trend Testing Suite:" ///
   "Pre-trend slope fit on pre-treatment coefficients: -.1215095 (.1541268); 95% CI -.4247429 to .1817239" ///
   "Probability that a pre-treatment coefficient is statistically significant given no pre-trend: 0.0500" ///
-  "Minimum detectable trends by power level and implied biases in post-treatment ATT:" "" ///
-  "             |        power     mdt_joint     mdt_indiv    bias_joint    bias_indiv" "-------------+---------------------------------------------------------------------" ///
-  "         p80 |           80         .4331         .4318         1.496         1.492" ""
+  "Minimum detectable trends by power level and implied biases in post-treatment att, given the pre-test is passed:" ///
+  "" ///
+  "             |      power   mdt_joint   mdt_indiv  bias_joint  bias_indiv" ///
+  "-------------+-----------------------------------------------------------" ///
+  "         p80 |         80       .4331       .4318       1.621       1.617" ///
+  "" ///
+  "Likelihood ratios and Bayes factors at those trends:" ///
+  "" ///
+  "             |     lr_joint      lr_indiv      bf_joint      bf_indiv" ///
+  "-------------+-------------------------------------------------------" ///
+  "         p80 |      .002105        .00217         .2105         .2105" ///
+  "Likelihood ratio: likelihood of the pre-treatment coefficients under the trend, relative to no trend." ///
+  "Bayes factor: P(pass | trend) / P(pass | no trend), where pass means the pre-test does not reject." ///
+  "" ///
+  "Expected event study after passing the individual-coefficient pre-test, at each mdt_indiv trend:" ///
+  "" ///
+  "             |     relyr   estimate  trend_p80  after_p80" ///
+  "-------------+-------------------------------------------" ///
+  "        pre2 |        -2      .1215     -.4318     -.2161" ///
+  "        pre1 |        -1          0          0          0" ///
+  "       post0 |         0      .9719      .4318       .546" ///
+  "       post1 |         1      .8944      .8636      1.035" ///
+  ""
 local n3txt = r(n)
 ptpd_famchk ptpd_n3.txt att 1
 local n3exp = r(n)
@@ -443,8 +645,9 @@ if `rcl' != 0 | `rcr' != 0 | `n3k' != 1 | `n3txt' != 2 | `n3exp' != 2 | !`n3col'
 * ---- T12: five pre-treatment coefficients - the pre-test size line carries a value, and the size and
 * mdt_indiv agree with the exact quadrature that serves four coefficients (mvnormalcvqp on the posted
 * e(b_es_*)/e(V_es_*), normal 5% critical value): the size within 1e-4, and the rejection rate at the
-* reported mdt_indiv within 1e-4 of the 80% level; bias_indiv = mdt_indiv*(hbar - reference). The
-* other lines are matched as text, the size line and the table row against e() ----
+* reported mdt_indiv within 1e-4 of the 80% level; the unconditional bias_indiv in e(roth_ubias_<family>)
+* = mdt_indiv*(hbar - reference). The other lines are matched as text, the size line and the table row
+* against e() ----
 use "`DATA'/dta_binary", clear
 qui log using ptpd_n4.txt, text replace name(ptpd)
 cap noi wooldid y i t ttre, att att_it esfixedbaseperiod esprelength(5) espostlength(2) pretrendtest(80)
@@ -454,12 +657,12 @@ local rcr = _rc
 qui log close ptpd
 local n4bad 0
 local n4txt 0
-foreach lab in ATT ATT_it {
-  ptpd_seq ptpd_n4.txt "" "Pre-trend Testing Suite (Roth 2022), `lab':" "Joint test of pre-treatment relative period coefficients: F(5, 319) = .315108, p = 0.9038" ///
+foreach lab in att att_it {
+  ptpd_seq ptpd_n4.txt "" "Pre-trend Testing Suite, `lab':" "Joint test of pre-treatment relative period coefficients: F(5, 319) = 0.32, p = 0.904" ///
     "Pre-trend slope fit on pre-treatment coefficients: -.0096561 (.0224786); 95% CI -.053881 to .0345689"
   local n4txt = `n4txt' + r(n)
-  ptpd_seq ptpd_n4.txt "Minimum detectable trends by power level and implied biases in post-treatment `lab':" "" ///
-    "             |        power     mdt_joint     mdt_indiv    bias_joint    bias_indiv" "-------------+---------------------------------------------------------------------"
+  ptpd_seq ptpd_n4.txt "Minimum detectable trends by power level and implied biases in post-treatment `lab', given the pre-test is passed:" "" ///
+    "             |      power   mdt_joint   mdt_indiv  bias_joint  bias_indiv" "-------------+-----------------------------------------------------------"
   local n4txt = `n4txt' + r(n)
 }
 foreach fam in att att_it {
@@ -470,13 +673,15 @@ foreach fam in att att_it {
   if "`e(roth_nissize_`fam')'" == "" | e(roth_npre_`fam') != 5 local n4bad 1
   tempname N4M
   matrix `N4M' = e(roth_power_`fam')
-  * the table row, word for word, against e(): att and att_it coincide on this unweighted fixture, so
-  * the row prints four times (each family, live and on replay)
-  ptpd_row ptpd_n4.txt p80 | 80 `=strtrim(string(`N4M'[1, 2], "%12.4g"))' `=strtrim(string(`N4M'[1, 3], "%12.4g"))' `=strtrim(string(`N4M'[1, 4], "%12.4g"))' `=strtrim(string(`N4M'[1, 5], "%12.4g"))'
+  * the table row, word for word, against e() at the display format: att and att_it coincide on this
+  * unweighted fixture, so the row prints four times (each family, live and on replay)
+  ptpd_row ptpd_n4.txt p80 | 80 `=strtrim(string(`N4M'[1, 2], "%10.4g"))' `=strtrim(string(`N4M'[1, 3], "%10.4g"))' `=strtrim(string(`N4M'[1, 4], "%10.4g"))' `=strtrim(string(`N4M'[1, 5], "%10.4g"))'
   if r(n) != 4 local n4bad 1
   * the other columns keep their values
-  if strtrim(string(`N4M'[1, 2], "%12.4g")) != ".08121" | strtrim(string(`N4M'[1, 4], "%12.4g")) != ".2805" local n4bad 1
-  if missing(`N4M'[1, 3]) | missing(`N4M'[1, 5]) | reldif(`N4M'[1, 5], `N4M'[1, 3]*(e(roth_hbar_`fam') + 1)) > 1e-12 local n4bad 1
+  if strtrim(string(`N4M'[1, 2], "%12.4g")) != ".08121" | strtrim(string(`N4M'[1, 4], "%12.4g")) != ".2987" local n4bad 1
+  tempname N4U
+  matrix `N4U' = e(roth_ubias_`fam')
+  if missing(`N4M'[1, 3]) | missing(`N4M'[1, 5]) | reldif(`N4U'[1, 2], `N4M'[1, 3]*(e(roth_hbar_`fam') + 1)) > 1e-12 | reldif(`N4U'[1, 1], `N4M'[1, 2]*(e(roth_hbar_`fam') + 1)) > 1e-12 local n4bad 1
   ptpd_quad `fam' -1 `=`N4M'[1, 3]'
   dis "T12 `fam': size " %10.7f e(roth_nissize_`fam') " vs quadrature " %10.7f r(size) "; quadrature rate at mdt_indiv " %10.7f r(rate)
   if missing(r(size)) | missing(r(rate)) | abs(e(roth_nissize_`fam') - r(size)) > 1e-4 | abs(r(rate) - .8) > 1e-4 local n4bad 1
@@ -498,13 +703,36 @@ local rcl = _rc
 cap noi wooldid
 local rcr = _rc
 qui log close ptpd
-ptpd_seq ptpd_n5.txt "" "Pre-trend Testing Suite (Roth 2022):" ///
-  "Joint test of pre-treatment relative period coefficients: chi2(3) = 1.824, p = 0.6097" ///
+ptpd_seq ptpd_n5.txt "" ///
+  "Pre-trend Testing Suite:" ///
+  "Joint test of pre-treatment relative period coefficients: chi2(3) = 1.82, p = 0.610" ///
   "Pre-trend slope fit on pre-treatment coefficients: -.0090415 (.0079913); 95% CI -.0247042 to .0066212" ///
   "Probability that a pre-treatment coefficient is statistically significant given no pre-trend: 0.1335" ///
-  "Minimum detectable trends by power level and implied biases in post-treatment ATT:" "" ///
-  "             |        power     mdt_joint     mdt_indiv    bias_joint    bias_indiv" "-------------+---------------------------------------------------------------------" ///
-  "         p80 |           80        .02639          .022        .09115          .076" ""
+  "Minimum detectable trends by power level and implied biases in post-treatment att, given the pre-test is passed:" ///
+  "" ///
+  "             |      power   mdt_joint   mdt_indiv  bias_joint  bias_indiv" ///
+  "-------------+-----------------------------------------------------------" ///
+  "         p80 |         80      .02639        .022       .0991      .08798" ///
+  "" ///
+  "Likelihood ratios and Bayes factors at those trends:" ///
+  "" ///
+  "             |     lr_joint      lr_indiv      bf_joint      bf_indiv" ///
+  "-------------+-------------------------------------------------------" ///
+  "         p80 |     .0001023       .001004         .2105         .2308" ///
+  "Likelihood ratio: likelihood of the pre-treatment coefficients under the trend, relative to no trend." ///
+  "Bayes factor: P(pass | trend) / P(pass | no trend), where pass means the pre-test does not reject." ///
+  "" ///
+  "Expected event study after passing the individual-coefficient pre-test, at each mdt_indiv trend:" ///
+  "" ///
+  "             |     relyr   estimate  trend_p80  after_p80" ///
+  "-------------+-------------------------------------------" ///
+  "        pre4 |        -4     .02727      -.066    -.03345" ///
+  "        pre3 |        -3     .04326      -.044    -.02091" ///
+  "        pre2 |        -2     .03128      -.022   -.002725" ///
+  "        pre1 |        -1          0          0          0" ///
+  "       post0 |         0      .2292       .022     .04242" ///
+  "       post1 |         1      .1569       .044     .06313" ///
+  ""
 local n5txt = r(n)
 ptpd_famchk ptpd_n5.txt att 1
 local n5exp = r(n)
@@ -516,7 +744,7 @@ if `rcl' != 0 | `rcr' != 0 | `n5txt' != 2 | `n5exp' != 2 | !`n5col' {
 }
 
 * ---- T14: no line of the former display prints, in any log of this file (live and replay; att,
-* att_it, att_i, poisson, one and five pre-treatment coefficients) ----
+* att_it, the att_i refusal, poisson, one and five pre-treatment coefficients) ----
 foreach ff in ptpd_t1 ptpd_t2 ptpd_t3a ptpd_t3b ptpd_n1 ptpd_n2 ptpd_n3 ptpd_n4 ptpd_n5 {
   local lg = fileread("`ff'.txt")
   foreach g of local ngone {

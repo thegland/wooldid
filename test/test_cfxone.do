@@ -11,9 +11,10 @@
 * ones) gets no dose figure. A dose effect of exactly 0 with no standard error (margins without
 * standard errors does not mark an omitted level) is posted as missing, on the observed run and
 * in every replication. A dose plot mixing at least two estimated levels with omitted ones is
-* drawn from its matrix, so no omitted level is drawn as a point at 0; its line and band break
-* at each omitted level (cmissing(n)), and an estimated level whose interval has no neighbouring
-* interval gets a capped spike. Under bootstrap(), cfx plot cells resting on fewer draws than
+* drawn from its matrix: an omitted level whose ATT level is estimated is a structural zero and
+* is drawn as a point at 0 with no interval, as the event-study figure draws one (the posted
+* matrix keeps it missing); its band breaks at each omitted level (cmissing(n)), and an
+* estimated level whose interval has no neighbouring interval gets a capped spike. Under bootstrap(), cfx plot cells resting on fewer draws than
 * the completed replications are reported in one caution, as under randinf(). Any figure with
 * an interval at some level and an estimate without one at another is drawn the same broken
 * way, and so is an ATT figure with an omitted level; a plot that gets no figure leaves no graph
@@ -192,7 +193,9 @@ program define oneleg, rclass
 end
 
 * checks a saved dose figure was drawn from its matrix (a twoway of the posted b over lattice):
-* the plotted b is missing at the omitted level and is never exactly 0. returns r(bad)
+* the omitted level, whose ATT level is estimated (a structural zero), is plotted as a point at
+* exactly 0 with no interval, as the event-study figure draws a structural zero; no other level
+* is plotted at 0, and some other level carries an estimate. returns r(bad)
 cap program drop figmx
 program define figmx, rclass
   args gph lev
@@ -208,11 +211,16 @@ program define figmx, rclass
     cap confirm variable b lattice
     if _rc != 0 local bad 1
     else {
-      qui count if b == 0
+      qui count if b == 0 & lattice != `lev'
       if r(N) > 0 local bad 1
-      qui count if lattice == `lev' & b < .
-      if r(N) > 0 local bad 1
-      qui count if b < .
+      qui count if lattice == `lev' & b == 0
+      if r(N) != 1 local bad 1
+      cap confirm variable ll ul
+      if _rc == 0 {
+        qui count if lattice == `lev' & (ll < . | ul < .)
+        if r(N) > 0 local bad 1
+      }
+      qui count if b < . & lattice != `lev'
       if r(N) == 0 local bad 1
     }
   }
@@ -377,8 +385,9 @@ foreach f of local fs {
 * ---- O13: a multi-level plot mixing an omitted level with estimated ones: subgroup 1's treated
 * sit alone at level 1 with a zero dose before treatment (a zero-dose cell is kept by the
 * dose-variation check), subgroup 2's at levels 2 and 3. e(cfxame_cfxpre) has lattice_1 all
-* missing and lattices 2-3 estimated; its figure is drawn from the matrix (no point at level 1,
-* no plotted 0), analytic with and without standard errors, and under randinf() with and
+* missing and lattices 2-3 estimated; its figure is drawn from the matrix with level 1, whose
+* ATT level is estimated, plotted at 0 with no interval (a structural zero, as the event-study
+* figure draws one), analytic with and without standard errors, and under randinf() with and
 * without cfxplotnose (without it the observed run marks the level omitted on any build; with
 * it the level comes back as an unmarked 0, posted missing) ----
 foreach o in "" "cfxplotnose" "fastnose" "randinf(shuffle) reps(10) rseed(3)" "randinf(shuffle) reps(10) rseed(3) cfxplotnose" {
@@ -733,10 +742,12 @@ rmstem o17s
 * groups 1, 2, 7 and 8 carry a zero dose before treatment. Three levels: they sit at level 2,
 * the other treated persons at levels 1 and 3, so both estimated levels are isolated. Four
 * levels: they sit at level 3, the others at levels 1, 2 and 4 (a band over 1-2, level 4
-* isolated). The figure's command breaks the band and the line at the omitted level
+* isolated). The omitted level is a structural zero (its ATT level is estimated) and is plotted
+* at 0 with no interval. The figure's command breaks the band at the omitted level
 * (cmissing(n)) and carries a capped-spike layer whose serset (the figure's first) holds exactly
-* the isolated levels; under cfxplotnose it is the connected line alone, with cmissing(n). figmx
-* reads the figure's current serset (b missing at the omitted level, no plotted 0). On the
+* the isolated levels; under cfxplotnose, with no band, it is the connected line alone, unbroken
+* through the 0. figmx reads the figure's current serset (b exactly 0 with no interval at the
+* omitted level, no other plotted 0). On the
 * bootstrap run the healthy post-treatment dose figure, drawn by the same program, keeps its
 * command shape: no cmissing(), no rcap ----
 cap program drop mko18
@@ -781,7 +792,7 @@ foreach o in "" "cfxplotnose" "bootstrap(standard) reps(10) rseed(3)" {
       qui graph describe "o18_cfxame_cfxpre.gph"
       local gc `"`r(command)'"'
       if "`o'" == "cfxplotnose" {
-        if !strpos(`"`gc'"', "(connected b lattice, color(navy) cmissing(n))") | strpos(`"`gc'"', "rcap") | strpos(`"`gc'"', "rarea") local ++bad
+        if !strpos(`"`gc'"', "(connected b lattice, color(navy))") | strpos(`"`gc'"', "rcap") | strpos(`"`gc'"', "rarea") local ++bad
       }
       else {
         if !strpos(`"`gc'"', "(rarea ll ul lattice, color(navy%50) cmissing(n))") | !strpos(`"`gc'"', "(connected b lattice, color(navy) cmissing(n))") | !strpos(`"`gc'"', "(rcap ll ul lattice if ") local ++bad
@@ -1150,29 +1161,26 @@ program define mkni
 end
 
 * ---- O21: a figure with every level estimated and an interval at some levels but not at
-* others (a randinf cell whose interval is blank, a bootstrap cell with fewer than two draws) is
-* drawn as a mixed dose figure is: band and line with cmissing(n), and a capped spike at each
-* level whose interval has no neighbouring interval. h04 (randinf, by subgroup): subgroup 2's
-* post-treatment dose plot has intervals at levels 1 and 3 only; b05 (O18's three-level design,
-* randinf): the post-treatment dose plot has an interval at level 2 only; n6 (bootstrap, three
-* resamples): the pre-treatment ATT plot has no interval at level 2. Each pattern is asserted.
-* A figure of the same run with an interval at every level keeps the plain command ----
+* others (a bootstrap cell with fewer than two draws) is drawn as a mixed dose figure is: band and
+* line with cmissing(n), and a capped spike at each level whose interval has no neighbouring
+* interval. n6 (bootstrap, three resamples): the pre-treatment ATT plot has no interval at level 2.
+* The pattern is asserted. A figure of the same run with an interval at every level keeps the
+* plain command. Under randinf() with sampled draws an interval needs k = floor(.025(n + 1)) >= 1,
+* i.e. at least 39 completed draws at level 95: h04 (by subgroup) and b05 (O18's three-level
+* design), at reps(10), carry no interval at any level of their dose and ATT plots (pattern all
+* estimates without an interval), and those figures are the plain line with no band or spike ----
 local v5 y i t ttre, contreat(intensity) contreatcontrols(basic) makecfxplots cfxlattice(clat) esprelength(2) espostlength(2) cluster(i)
 foreach lg in h04 b05 n6 {
   if "`lg'" == "h04" {
     mkmulti
     local o cfxplottypes(pre post) subgroups(sg) makecfxplotsbysg randinf(shuffle) reps(10) rseed(3)
     local brk cfxame_cfxpost_sg2
-    local bpat EeE
-    local iso 1 3
     local pln cfxame_cfxpost_sg1
   }
   if "`lg'" == "b05" {
     mko18 3
     local o cfxplottypes(pre post) randinf(shuffle) reps(10) rseed(3)
     local brk cfxame_cfxpost
-    local bpat eEe
-    local iso 2
     local pln cfxatt_cfxpost
   }
   if "`lg'" == "n6" {
@@ -1189,7 +1197,7 @@ foreach lg in h04 b05 n6 {
   local rc = _rc
   local bad 0
   if `rc' != 0 local ++bad
-  else {
+  else if "`lg'" == "n6" {
     o21pat `brk'
     if "`r(pat)'" != "`bpat'" {
       dis as error "O21 precondition not met: `brk' pattern `r(pat)' (want `bpat')"
@@ -1199,15 +1207,25 @@ foreach lg in h04 b05 n6 {
       o21brk "o21_`brk'.gph" "`iso'" `=strlen("`bpat'")'
       local bad = `bad' + r(bad)
     }
-    if "`pln'" != "" {
-      o21pat `pln'
-      if !regexm("`r(pat)'", "^E+$") {
-        dis as error "O21 precondition not met: `pln' pattern `r(pat)'"
+  }
+  else {
+    foreach m in `brk' `pln' {
+      o21pat `m'
+      if !regexm("`r(pat)'", "^e+$") {
+        dis as error "O21 [`lg'] `m' pattern `r(pat)' (want an estimate without an interval at every level: k = 0 at reps(10))"
+        local ++bad
+      }
+      cap qui graph describe "o21_`m'.gph"
+      if _rc != 0 {
+        dis as error "O21 [`lg'] no saved figure o21_`m'.gph"
         local ++bad
       }
       else {
-        o21pln "o21_`pln'.gph"
-        local bad = `bad' + r(bad)
+        local gc `"`r(command)'"'
+        if !strpos(`"`gc'"', "(connected b lattice, color(navy))") | strpos(`"`gc'"', "rarea") | strpos(`"`gc'"', "rcap") {
+          dis as error `"O21 [`lg'] o21_`m'.gph is not the plain line: `macval(gc)'"'
+          local ++bad
+        }
       }
     }
   }
@@ -1352,7 +1370,7 @@ graph drop _all
 * ---- O20g: the randinf() structural-zero rule covers dose (ame) rows only. On an integer design
 * whose att estimates come out exactly 0 (the never-treated pairs carry zero-sum patterns) and
 * with no standard errors (fastnose), main:att is a genuine estimate of 0 and keeps its
-* randomization p and interval ----
+* randomization p and interval (reps(80): a sampled interval needs 39 completed draws) ----
 cap program drop mkdy0
 program define mkdy0
   clear
@@ -1376,7 +1394,7 @@ program define mkdy0
   sort i t
 end
 mkdy0
-cap noi wooldid y i t ttre, esprelength(2) cluster(i) randinf(shuffle) reps(30) rseed(5) fastnose
+cap noi wooldid y i t ttre, esprelength(2) cluster(i) randinf(shuffle) reps(80) rseed(5) fastnose
 local rc = _rc
 local bad 0
 if `rc' != 0 local ++bad
@@ -1486,6 +1504,34 @@ program define logcnt, rclass
   file close `fh'
   return scalar n = `n'
 end
+* sgleftchk <file>: r(bad) is 0 when the closed text log holds the subgroup refusal
+* "Error: subgroup sg == 1 has no treated post-treatment cells left after the estimability
+* checks." exactly once, as a whole line, followed by nothing but the next echoed command
+cap program drop sgleftchk
+program define sgleftchk, rclass
+  args f
+  local msg "Error: subgroup sg == 1 has no treated post-treatment cells left after the estimability checks."
+  local n 0
+  local after 0
+  local bad 0
+  tempname fh
+  file open `fh' using "`f'", read text
+  file read `fh' line
+  while r(eof) == 0 {
+    local t = strtrim(`"`macval(line)'"')
+    if `after' & `"`macval(t)'"' != "" {
+      if substr(`"`macval(t)'"', 1, 2) != ". " local ++bad
+      local after 0
+    }
+    if `"`macval(t)'"' == "`msg'" {
+      local ++n
+      local after 1
+    }
+    file read `fh' line
+  }
+  file close `fh'
+  return scalar bad = `bad' + (`n' != 1)
+end
 
 * ---- O23: under randinf(), a subgroup contrast or across-subgroup equality test that involves a
 * structural-zero dose level (exactly 0, no standard error, reported with no randomization
@@ -1493,7 +1539,10 @@ end
 * interval, the equality test is left out, nothing prints, and every other contrast and test
 * keeps its inference. fastnose, so the zero row stays in subgroup 1's table: a pre-treatment
 * zero (two subgroups), a post-treatment zero, a pre-treatment zero with three subgroups (the
-* contrasts 2vs1 and 3vs1 blank, 3vs2 kept) ----
+* contrasts 2vs1 and 3vs1 blank, 3vs2 kept). The post-treatment design no longer reaches a
+* structural-zero row: the estimability checks drop subgroup 1's all-zero post-onset cells,
+* which leaves that subgroup with no treated post-treatment cell, and the run is refused
+* r(459) with the subgroup refusal and nothing after it (sgleftchk) ----
 local r2 y i t ttre, contreat(intensity) contreatcontrols(basic) cluster(i) esprelength(2) subgroups(sg) randinf(shuffle) reps(30) rseed(5) fastnose
 foreach k in pre post pre3 {
   mkr2 `k'
@@ -1503,7 +1552,12 @@ foreach k in pre post pre3 {
   local rc = _rc
   qui log close o23
   local bad 0
-  if `rc' != 0 local ++bad
+  if "`k'" == "post" {
+    if `rc' != 459 local ++bad
+    sgleftchk "o23_live.txt"
+    local bad = `bad' + r(bad)
+  }
+  else if `rc' != 0 local ++bad
   else {
     if "`k'" == "pre" o23chk pre_ame "2vs1.sg" 4 6 joint_pre_ame_allsgssame
     if "`k'" == "post" o23chk ame "2vs1.sg" 4 6 joint_ame_allsgssame
@@ -1529,7 +1583,9 @@ foreach k in pre post pre3 {
 * reason structuralzero alone (e(boot_sgjt_reason)); d bootstrap() without cluster(),
 * pre-treatment row withheld: the test is left out without the "could not be reported" caution,
 * and recorded the same way. (Under randinf() with subgroups() the cluster is i, so every
-* dose standard error is already blank, se_ana included.) ----
+* dose standard error is already blank, se_ana included.) b and c, the post-treatment design,
+* no longer reach a structural-zero row: as in O23 [post], subgroup 1 is left with no treated
+* post-treatment cell and the run is refused r(459) with the subgroup refusal alone ----
 local r3 y i t ttre, contreat(intensity) contreatcontrols(basic) esprelength(2) subgroups(sg)
 foreach k in a b c d {
   if "`k'" == "a" {
@@ -1554,7 +1610,12 @@ foreach k in a b c d {
   local rc = _rc
   qui log close o24
   local bad 0
-  if `rc' != 0 local ++bad
+  if inlist("`k'", "b", "c") {
+    if `rc' != 459 local ++bad
+    sgleftchk "o24_live.txt"
+    local bad = `bad' + r(bad)
+  }
+  else if `rc' != 0 local ++bad
   else {
     local eq = cond(inlist("`k'", "b", "c"), "ame", "pre_ame")
     o23chk `eq' "2vs1.sg" 2 6 joint_`eq'_allsgssame

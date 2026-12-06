@@ -232,6 +232,7 @@ set level 95
 use data/dta_binary.dta, clear
 qui wooldid y i t ttre, att cluster(i) esfixedbaseperiod esprelength(2) espostlength(2) pretrendtest(80)
 matrix L12A = e(roth_power_att)
+matrix L12U = e(roth_ubias_att)
 local n12a = e(roth_nissize_att)
 local s12a = e(roth_slope_ll_att)
 use data/dta_binary.dta, clear
@@ -245,10 +246,11 @@ matrix L12C = e(roth_power_att)
 local m12 = L12C[1,3]
 mata: st_local("d12", strofreal(max(abs(st_matrix("L12B") - st_matrix("L12A")))))
 di "L12 nissize " %12.8f `n12a' " vs " %12.8f `n12b' " | mdt_indiv " %12.8f L12A[1,3] " vs " %12.8f L12B[1,3] " | mdt_joint " %12.8f L12A[1,2] " | max|roth_power diff|=`d12' | slope_ll " %12.8f `s12a' " vs " %12.8f `s12b' " | level(50) mdt_indiv=" %12.8f `m12' " c(level)=" c(level)
-* the nissize, mdt_indiv and bias_indiv pins are under the normal reference (see L13); on the
+* the nissize, mdt_indiv and (unconditional, e(roth_ubias_att)) bias_indiv pins are under the normal
+* reference (see L13); on the
 * t(79) critical value they would be .07961397, .20181734 and .69718718. mdt_joint is unaffected
 if abs(`n12a' - `n12b') > 1e-12 | `d12' > 1e-12 | abs(`n12a' - .08524884) > 1e-7 ///
-   | abs(L12A[1,3] - .19953828) > 1e-7 | abs(L12A[1,5] - .68931407) > 1e-7 | abs(L12A[1,2] - .22199476) > 1e-7 ///
+   | abs(L12A[1,3] - .19953828) > 1e-7 | abs(L12U[1,2] - .68931407) > 1e-7 | abs(L12A[1,2] - .22199476) > 1e-7 ///
    | abs(`s12a' - `s12b') < 1e-8 | `m12' <= 0 | missing(`m12') {
   di as error "L12 FAIL: the Roth NIS pre-test alpha is not pinned at 5% (or the default-level numbers moved)"
   local ++fails
