@@ -509,20 +509,31 @@ period-specific effects that are presented.{p_end}
 effects to be estimated. {p_end}
 
 {phang}{opt pretrend:test(powerlevels)}: Reports Roth (2022) pre-trend power diagnostics for each
-requested power level. Requires {it:esfixedbaseperiod} and {it:esprelength()}. Reported results
-include: the
-slope of the line fit through the pre-treatment period-specific event horizon coefficients, the
-joint test of the hypothesis that all pre-treatment coefficients are 
+requested power level. Requires {it:esfixedbaseperiod}, {it:esprelength()}, and {it:att} or
+{it:att_it} (the default {it:att} counts); not available with {it:timetrends} or
+{it:randinf()}. ATT_it and AME_it results appear only when {it:att_it} is requested. Reported
+results include: the slope of the line fit through the pre-treatment period-specific event horizon
+coefficients, the joint test of the hypothesis that all pre-treatment coefficients are
 zero, the probability (given the observed variance-covariance structure of the pre-treatment
-coefficients) that at least one pre-treatment coefficient 
+coefficients) that at least one pre-treatment coefficient
 would be statistically significant (at the 5% level) in the absence of a pre-trend, and a table
-showing - given the observed variance-covariance structure of the 
+showing - given the observed variance-covariance structure of the
 pre-treatment coefficients - (a) the minimum detectable trend (mdt) that causes the joint test of
-the pre-treatment coefficient null to reject (at the 5% level) at 
+the pre-treatment coefficient null to reject (at the 5% level) at
 the user-specified power level, (b) the mdt that causes at least one pre-treatment coefficient to be
-rejected (at the 5% level) at the user-specified power level, and 
+rejected (at the 5% level) at the user-specified power level, and
 (c)/(d) the biases in the main treatment effect implied by those smallest detectable
-pre-trends.  {p_end}
+pre-trends, conditional on passing the corresponding pre-test (Roth 2022, Proposition 1). Two
+further tables follow. The first gives, at each mdt, the likelihood ratio (the likelihood of the
+observed pre-treatment coefficients under that trend, relative to no trend) and the Bayes factor
+(the probability of passing the pre-test under that trend, relative to no trend). The second gives
+the expected event study after passing the pre-test in (b): for each relative time period, the
+estimate, the trend at the mdt in (b), and the expected coefficient under that trend and no
+treatment effect, conditional on passing. With {it:makeplots}, the second table is also drawn as a
+separate event study plot for each estimate type. Roth (2022) computes power only for the pre-test
+in (b); the joint-test results (a) and (c) are {it:wooldid}'s extension. With few clusters the two
+differ slightly in what they assume: the mdt in (a) uses the F distribution, while the bias in (c)
+conditions on passing the joint test under the normal approximation. {p_end}
 
 {phang}{opt makep:lots}: Produce event study plots. {p_end}
 
@@ -948,7 +959,10 @@ referenced are also returned directly as scalars into e(). {p_end}
 
 {synopt:{it:e(roth_power_att)}} The {it:pretrendtest()} table for ATT (likewise for ATT_it, AME, and
 AME_it); the slope and joint test p-value are in {it:e(roth_slope_att)} and
-{it:e(roth_prep_att)}.{p_end}
+{it:e(roth_prep_att)}. The unconditional biases (the mdt times the distance from the reference
+period to the average post-treatment relative period) are in {it:e(roth_ubias_att)}, the
+likelihood ratios and Bayes factors in {it:e(roth_evid_att)}, and the expected event study after
+pre-testing in {it:e(roth_path_att)}.{p_end}
 
 {synopt:CFX Plot Info} The information used to produce each continuous treatment effects plot, in a
 matrix {it:e(cfx[item]_[type])}: [item] is one of att, att_i, att_it, or att_itime (average
