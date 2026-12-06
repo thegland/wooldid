@@ -595,7 +595,8 @@ which {it:wooldid} will compute subgroup-specific estimates. The
 SG variable must consist of non-negative integer values (or missing values) and its levels must
 specify collections of cohorts i. For estimates to be valid, a given cohort i cannot
 be split across multiple subgroups. Cohorts with all missing values are not placed in any subgroup
-and are ignored when performing subgroup computations.   {p_end}
+and are ignored when performing subgroup computations. Not compatible with unit-level cohort variables 
+coupled with {it:esfixedbaseperiod}. {p_end}
 
 
 {pstd} {ul:Description of Approach to Subgroup Effect Estimation:} Given a variable dividing cohorts
