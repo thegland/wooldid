@@ -70,11 +70,11 @@ at this link. {p_end}
 {synopt : {it:i}}Cohort identifier; represents collections of units allowed to have different
 treatment effects by year. Cohorts must either group units 
 by year of treatment onset, or must be subsets of such treatment onset groups. Coarser cohort
-definitions allow for faster estimation and more stable 
-estimation of SEs with clusters (with analytic clustered SEs, cohorts should be coarser than
+definitions (many observations per {it:i-t} cell) allow for faster estimation and more stable 
+estimation of SEs (with analytic clustered SEs, cohorts should be coarser than
 clusters). Setting cohorts equal to the unit-level identifier, 
-in general, yields poor results (unit FE can be included separately). The cohort variable i must
-consist only of integers greater than 0. {p_end}
+in general, yields poor results (unit FE can safely be included separately). The cohort variable 
+i must consist only of integers greater than 0. {p_end}
 {synopt : {it:t}}Time period identifier; must consist of non-negative integers.{p_end}
 {synopt : {it:ttre}}Variable containing cohort-specific dates of treatment onset. Missing indicates
 never-treated cohorts; cohorts treated before the sample begins are dropped. {p_end}
@@ -838,10 +838,11 @@ automatically include any time trends that are a function of any included contin
 variable.  {p_end}
 
 {phang}{opt woolc:ontrols(controls[, noabsorb])}: Implements the specified controls
-following Wooldridge (2025). For each control {it:x} specified, includes: cohort {it:i} X {it:x}
+following Wooldridge (2025). For each control {it:x}, includes: cohort {it:i} X {it:x}
 interaction terms, period {it:t} X {it:x} interaction terms, and interactions between the indicators
 for all non-reference-period cohort-period cells and a version of {it:x} that has been de-meaned
-within {it:i-t} cells. To speed estimation, by default, all of these terms are absorbed with the
+within {it:i-t} cells. Requires coarse cohorts (many observations per cohort-period). 
+To speed estimation, by default, all of these terms are absorbed with the
 fixed effects in {it:reghdfe} (or {it:ppmlhdfe} under {it:poisson}), except that the {it:i-t-x}
 interactions are kept in the main regression when {it:makecfxplots} is specified or {it:subgroups()}
 splits {it:i-t} cells. If suboption {it:noabsorb} is specified, all are placed in the main
