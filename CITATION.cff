@@ -5,7 +5,7 @@ title: "wooldid: Estimation of Difference-in-Differences Treatment Effects with 
 authors:
   - family-names: Hegland
     given-names: Thomas A.
-    website: "https://thomashegland.com"
+    website: "https://www.thomashegland.com"
 abstract: >-
   A suite of tools in Stata for implementing difference-in-differences style
   analyses with staggered treatment onset using the two-way fixed effects

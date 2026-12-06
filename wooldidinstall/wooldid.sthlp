@@ -1,6 +1,5 @@
 {smcl}
-{* *! version 1.3 2024-07-31}{...}
-{* Version 1.4, 2026-11-28}{...}
+{* *! version 1.4 2026-11-28}{...}
 {vieweralsosee "reghdfe" "help reghdfe"}{...}
 {vieweralsosee "ftools" "help ftools"}{...}
 {vieweralsosee "ppmlhdfe" "help ppmlhdfe"}{...}
@@ -27,11 +26,11 @@
 {viewerjumpto "Citations" "wooldid##citations"}{...}
 {viewerjumpto "Author Info and How to Cite" "wooldid##author"}{...}
 {viewerjumpto "Disclaimer" "wooldid##disclaimer"}{...}
-{title:Estimation of Difference-in-Differences Treatment Effects with Staggered Treatment }{...}
-{title:Onset Using Heterogeneity-Robust Two-Way Fixed Effects Regressions}
+{title:Estimation of Difference-in-Differences Treatment Effects with Staggered}
+{title:Treatment Onset Using Heterogeneity-Robust Two-Way Fixed Effects Regressions}
 
 {pstd} {bf:wooldid} -- Suite for implementing difference-in-differences style analyses with
-staggered treatment onset using the two-way fixed effects approach proposed in Wooldridge (2021)
+staggered treatment onset using the two-way fixed effects approach proposed in Wooldridge (2025)
 and the high dimensional fixed effects estimators developed by Correia (2017). Features include
 estimation of various types of average treatment effects, comparison of treatment effects
 across subgroups, estimation of event study style estimates, parallel trends assumption tests
@@ -47,12 +46,12 @@ simultaneous bands, and Ibragimov and Muller (2010) style cluster-robust inferen
 {help wooldid##bugs:Bugs and Assistance}, {help wooldid##citations:Citations},
 {help wooldid##author:Author Info and How to Cite}, {help wooldid##disclaimer:Disclaimer} {p_end}
 
-{pstd}{ul:Dependencies:} {cmd:wooldid} requires users have STATA 16 or higher installed,
-{help reghdfe} version 5.7.3, 
+{pstd}{ul:Dependencies:} {cmd:wooldid} requires users have Stata 16 or higher installed,
+{help reghdfe} version 5.7.3 or higher, 
 {help ftools}, and {help gtools}. Poisson estimation also requires the package
 {help ppmlhdfe}. {p_end}
 
-{pstd}{ul:Github Link:} {browse "https://github.com/thegland/wooldid/"} - the command
+{pstd}{ul:GitHub Link:} {browse "https://github.com/thegland/wooldid/"} - the command
 {it:wooldid, update} will cause this program to update itself using the materials
 at this link. {p_end}
 
@@ -78,7 +77,7 @@ estimation of SEs with clusters (with analytic clustered SEs, cohorts should be 
 clusters). Setting cohorts equal to the unit-level identifier, 
 in general, yields poor results (unit FE can be included separately). The cohort variable i must
 consist only of integers greater than 0. {p_end}
-{synopt : {it:t}}Time period identifier; must consist of integers greater than 0.{p_end}
+{synopt : {it:t}}Time period identifier; must consist of non-negative integers.{p_end}
 {synopt : {it:ttre}}Variable containing cohort-specific dates of treatment onset. Missing indicates
 never-treated cohorts; cohorts treated before the sample begins are dropped. {p_end}
 
@@ -106,7 +105,8 @@ never-treated cohorts; cohorts treated before the sample begins are dropped. {p_
 
 {synopt : {help wooldid##eventstudy:Event Study Estimation:}}  {opt esf:ixedbaseperiod}
 {opt esr:elativeto(-int)} {opt espre:length(int>=0)} {opt espost:length(int>=0)}
- {opt pretrend:test(powerlevels)}  {opt makep:lots} {opt oos:treatedcontrols(int>=0)}   {p_end}
+ {opt pretrend:test(powerlevels)}  {opt makep:lots} {opt noplotnote}
+{opt oos:treatedcontrols(int>=0)}   {p_end}
 
 {synopt : {help wooldid##interactions:Subgroup Effects:}}
 {opt sub:groups(variable[>=0 int])}  {p_end}
@@ -139,7 +139,7 @@ never-treated cohorts; cohorts treated before the sample begins are dropped. {p_
 
 {pstd}
 {bf:wooldid} estimates various types of difference-in-differences treatment effects in the vein of
-Wooldridge (2021), with extensions to handle continuous treatments and estimation of effects by
+Wooldridge (2025), with extensions to handle continuous treatments and estimation of effects by
 subgroup or treatment arm. The program does not currently accommodate cases where treatment is
 reversible -- once treated, cohorts must remain treated.{p_end}
 
@@ -148,13 +148,13 @@ Broadly speaking, {it:wooldid} estimates difference-in-differences treatment eff
 two-step procedure. In step 1, {it:wooldid} estimates the underlying two-way fixed effects
 regression,
 which consists of (at baseline) a regression of the outcome variable on cohort fixed effects, time
-fixed effects, and a set of indicator variables used to flexibly capture the effect of treatment.
-Each indicator variable is 1 in a specific cohort-period (i-t) cell, and 0 otherwise. The slate of
-indicator variables spans all cohort-periods for which treatment effects are to be estimated. In
-step 2, {it:wooldid} completes a set of calculations using the {help margins} command that convert
-the large slate of coefficients on the treatment indicator variables from the underlying
-regression in step 1 into treatment effects of interest. These margins calculations proceed by
-computing, for all treated observations, the difference between the predicted values from
+fixed effects, and a set of indicator variables used to flexibly capture the effect of
+treatment. Each indicator variable is 1 in a specific cohort-period (i-t) cell, and 0 otherwise. The
+slate of indicator variables spans all cohort-periods for which treatment effects are to be
+estimated. In step 2, {it:wooldid} completes a set of calculations using the {help margins} command
+that convert the large slate of coefficients on the treatment indicator variables from the
+underlying regression in step 1 into treatment effects of interest. These margins calculations
+proceed by computing, for all treated observations, the difference between the predicted values from
 the underlying regression and the counterfactual predicted values that would be observed given each
 observation was not treated. Various averages of these differences are then presented to obtain
 various types of user-specified average treatment effects. To flesh this out, the underlying
@@ -186,11 +186,12 @@ effects). For more on the different estimand-types available,
 see {help wooldid##specifyestimand:estimands}. {p_end}
 
 {pstd} With respect to inference, there are several approaches available. The default estimates
-heteroskedasticity robust standard errors in the underlying regression and then obtains
+heteroskedasticity-robust standard errors in the underlying regression and then obtains
  standard errors on the treatment effects produced by the margins calculation using the delta
 method. Given these standard errors, p-values are then obtained using a t-distribution of 
 the same degrees of freedom as the residual number of degrees of freedom in the underlying
-regression model. Inference is also available using analytic clustered standard errors, the 
+regression model (under {it:poisson}, a normal distribution is used instead). Inference is also
+available using analytic clustered standard errors, the 
 bootstrap, the Bayesian bootstrap, and randomization inference. When treatment effects can be
 estimated independently within clusters, inference via the method of Ibragimov and Muller 
 (2010) is also available, in which case inference is done by t-testing the set of cluster-specific
@@ -198,9 +199,9 @@ estimates against 0 (possibly changing the requested estimand). Finally, note th
 speed estimation of analytic SEs, the delta method calculations are done at the cohort-period (i-t)
 level, rather than at the observation-level - except in cases where the two methods 
 might be reasonably expected to diverge. This speed-up trick can be disabled using the option
-{opt nofastcollapse} if one's specification is likely to produce differences between i-t 
-level averages and observation-level averages.
-For more on standard error computation, see {help wooldid##standarderrors:standard_errors}. {p_end}
+{it:nofastcollapse} if one's specification is likely to produce differences between i-t 
+level averages and observation-level averages. For
+more on standard error computation, see {help wooldid##standarderrors:standard_errors}. {p_end}
 
 
 {pstd} This overall approach can be extended to cover many additional use cases with little or no
@@ -211,8 +212,8 @@ simply by
 performing the margins calculation within a specified subgroup, and {it:wooldid} can compare the
 subgroup-specific effects pairwise and jointly. This can be useful for tests of differences
 in treatment efficacy across treatment arms and can be used to replicate functionality that
-interaction terms in a traditional difference-in-differences would have provided.
-See {help wooldid##interactions:subgroups} for more. {p_end}
+interaction terms in a traditional difference-in-differences would have provided. See
+{help wooldid##interactions:subgroups} for more. {p_end}
 
 {pstd} In a similar vein, event study style estimates are obtained by performing the margins
 calculation restricted to the subsample of observations corresponding with particular periods
@@ -225,7 +226,7 @@ estimate all requested relative time period effects: no more (i,t) pairs are add
 necessary, the reference period may pool multiple periods for each cohort, and the earliest period
 reported (the pooled reference period) always has a normalized effect of 0. With a fixed
 reference period, Z includes all (i,t) pairs for treated cohorts except the pair corresponding with
-the period immediately prior to treatment (or with some other user specified period), so the
+the period immediately prior to treatment (or with some other user-specified period), so the
 regression is saturated with i-t indicator variables and all treatment effects are estimated
 relative to that single reference period. See {help wooldid##eventstudy:event_study}. {p_end}
 
@@ -274,16 +275,16 @@ see {it:oostreatedcontrols()}. {p_end}
 {dlgtab:Specifying the Estimand(s)}
 
 {phang}{opt att}: Estimate average treatment on the treated (ATT) effects; this option is the
-default and may be combined with options att_it, att_i, and att_itime to estimate multiple different
-effect types. ATT effects are computed by performing the margins calculation (see step 2 in
-{help wooldid##description:Description} for more on the margins calculation)
+default and may be combined with options {it:att_it}, {it:att_i}, and {it:att_itime} to estimate
+multiple different effect types. ATT effects are computed by performing the margins calculation
+(see step 2 in {help wooldid##description:Description} for more on the margins calculation)
 using whatever weights (if any) are used in the main regression command.{p_end}
 
 {phang}{opt att_it}: Estimate simple averages of the i-t cell-specific treatment effects
 (ATT_it). The treatment effect in each cohort-period is calculated via the margins calculation
 using any weights that may apply to the observations falling in each i-t cell. The final ATT_it
-estimate is the simple, unweighted mean of all of the cohort-period-specific estimates.
-This is done by reweighting the data used in the margins calculation (after estimation of the
+estimate is the simple, unweighted mean of all of the cohort-period-specific estimates. This
+is done by reweighting the data used in the margins calculation (after estimation of the
 underlying regression) by w/W_it where w is an observation's sample weight and W_it is the
 total sample weight associated with all observations appearing in a given i-t cell. If no weights
 are specified, w is taken to have a value of 1 for all observations.   {p_end}
@@ -302,8 +303,8 @@ horizon-specific estimates.  {p_end}
 {phang}{opt att_itime}: Estimate the simple average of cohort-specific simple average treatment
 effects (ATT_itime). Treatment effect calculation here begins like for {it:att_it}, obtaining
 treatment effects for individual cohort-periods of interest using weights. Then, cohort-specific
-effects are obtained by taking the simple mean of the cohort-period-specific effects.
-The overall presented ATT_itime estimate is then equal to the simple, unweighted mean of these
+effects are obtained by taking the simple mean of the cohort-period-specific effects. The
+overall presented ATT_itime estimate is then equal to the simple, unweighted mean of these
 cohort-specific effects. ATT_itime effects are calculated by performing the margins calculation,
 but reweighting observations by w/(W_it * T_iprepost), where w is an observation's sample weight,
 W_it is the amount of sample weight falling in a given i-t cell, and T_iprepost contains
@@ -322,8 +323,8 @@ are computed analytically.  {p_end}
 {phang}{opt imp:values}: Implements Ibragimov and Muller (2010) style cluster-robust inference for
 all estimates. The idea behind the Ibragimov and Muller approach is to compute
 cluster-specific treatment effect estimates, present their average as one's final treatment effect
-estimate, and conduct inference by t-testing the cluster-specific estimates against 0.
-IM-style inference implicitly changes {it:wooldid}'s
+estimate, and conduct inference by t-testing the cluster-specific estimates against 0. IM-style
+inference implicitly changes {it:wooldid}'s
 target estimand. For example, if clustering at the cohort level, IM-style inference will cause
 {it:att} to yield the same effect estimates as {it:att_i}. Note that {it:wooldid} does not adjust
 the
@@ -340,13 +341,13 @@ is simulated from the analytic event study covariance. {p_end}
 
 
 
-{pstd} {ul:Discussion of Ibragimov and Muller-Style Inference:}
-The virtue of the Ibragimov and Muller approach is that it can significantly improve on analytic
+{pstd} {ul:Discussion of Ibragimov and Muller-Style Inference:} The
+virtue of the Ibragimov and Muller approach is that it can significantly improve on analytic
 clustered standard errors when the number of clusters is small and when the clusters are
 very heterogeneous in size. A key cost to adopting this approach is the required assumption that
 cluster-specific treatment effect estimates are independent. This assumption seems most likely to
 be satisfied when estimating the effect of continuous treatment variables using only within-cluster
-variation, or in a bespoke diff-in-diff set up where clusters contain both treated and control
+variation, or in a bespoke diff-in-diff setup where clusters contain both treated and control
 units and where time fixed effects are not shared across clusters. In the standard diff-in-diff
 setting, {it:wooldid} will still present IM-style estimates by computing cluster-specific treatment
 effect estimates, despite the fact that the existence of a shared control group (and perhaps a
@@ -360,19 +361,19 @@ independence assumption.  {p_end}
 {dlgtab:Bootstrap Inference}
 
 {phang}{opt boot:strap(standard|bayes)}: Bootstrap standard errors and inference using either the
-standard (pairs cluster, when clustering) bootstrap or the Bayesian bootstrap. 
-The default behavior is to show standard errors calculated as the standard deviation of the
-bootstrap replicate result distribution, coupled with percentile-based intervals and p-values.
-The Bayesian bootstrap proceeds like the standard bootstrap, except that instead of resampling
+standard (pairs cluster, when clustering) bootstrap or the Bayesian bootstrap. The
+default behavior is to show standard errors calculated as the standard deviation of the
+bootstrap replicate result distribution, coupled with percentile-based intervals and p-values. The
+Bayesian bootstrap proceeds like the standard bootstrap, except that instead of resampling
 replicates, each replicate involves re-estimation after multiplying each observation's 
 (or cluster of observations') sample weight with a Dirichlet weight. Note: the Bayesian bootstrap is
 not available with {it:att_it}, {it:att_i}, or {it:att_itime}. {p_end}
 
 {phang}{opt bootci:type(percentile|bc|bca|wald)}: Select the type of confidence interval and p-value
 shown. By default, the CI and p-value are based on percentiles of the bootstrap replicate 
-distribution ({it:percentile}). Specify wald to obtain CIs and p-values based on the bootstrapped
-standard error (the standard deviation of the bootstrap distribution) coupled with either a normal
-or 
+distribution ({it:percentile}). Specify {it:wald} to obtain CIs and p-values based on the
+bootstrapped standard error (the standard deviation of the bootstrap distribution) coupled with
+either a normal or 
 t-distribution approximation, depending on {it:bootdf()}. Bias-corrected percentile intervals and
 p-values are also available ({it:bc}), along with bias-corrected and accelerated ({it:bca})
 intervals (only 
@@ -383,8 +384,8 @@ using just the bootstrap standard error ({it:bootcitype(wald)}). The default is 
 clustering, and 
 {it:clusters} with clustering (which specifies a t-distribution with number of clusters - 1 degrees
 of freedom). An integer can also be specified to use a t-distribution with the specified number of
-degrees of freedom. 
-The dof set here also is used as an input into other downstream tests when bootstrapping (e.g.,
+degrees of freedom. The
+dof set here also is used as an input into other downstream tests when bootstrapping (e.g.,
 {it:lincom}, {it:pretrendtest()}). {p_end}
 
 {phang}{opt reps(#)}: Number of replicates used; default 100.  {p_end}
@@ -399,12 +400,12 @@ specified file.  {p_end}
 {dlgtab:Randomization Inference}
 
 {phang}{opt randinf(shuffle|probabilities)}: Produce confidence intervals and p-values based on
-randomization inference (SE and t remain analytic). 
-The default behavior is to show a two-tailed randomization inference p-value (testing the sharp null
+randomization inference (SE and t remain analytic). The
+default behavior is to show a two-tailed randomization inference p-value (testing the sharp null
 hypothesis of no effects for any cohorts in 
 any period), coupled with confidence intervals based on quantiles of the randomization inference
-estimate distribution subtracted from the main estimate (i.e., shift intervals).
-If {it:shuffle} is specified, treatment onset dates are rerandomized across clusters, holding
+estimate distribution subtracted from the main estimate (i.e., shift intervals). If
+{it:shuffle} is specified, treatment onset dates are rerandomized across clusters, holding
 constant the number of clusters per treatment onset date 
 and the number of untreated clusters. If {it:probabilities} is specified, clusters are rerandomized
 based on user-specified probabilities of falling in 
@@ -472,8 +473,8 @@ graph/dataset
 generated. {p_end}
 
 {phang}{opt sum:marystats}: Compute and present summary statistics of the outcome variable y and, if
-present, of the continuous treatment variable contreat.
-Summary statistics are computed overall, within the treatment group by time period (post-treatment
+present, of the continuous treatment variable contreat. Summary
+statistics are computed overall, within the treatment group by time period (post-treatment
 vs pre-treatment), and within the control group. If a
 fixed reference period is not being used and pre-treatment relative time period effects are
 requested, statistics on the size of the reference group relative to the rest of the
@@ -500,17 +501,17 @@ if a fixed reference period is being used. The default is -1, the time period im
 prior to treatment.  {p_end}
 
 {phang}{opt espre:length(integer)}: The number of pre-treatment relative time period-specific
-effects to be estimated. If any pre-treatment effects are requested and
-{it:esfixedbaseperiod} is specified, all relative time period effects between the
-{it:esrelativeto()} period and treatment onset will be presented.{p_end}
+effects to be estimated. With {it:esfixedbaseperiod}, all period-specific effects are estimated and
+included in the overall pre-treatment effect estimates, so this only controls the number of
+period-specific effects that are presented.{p_end}
 
 {phang}{opt espost:length(integer)}: The number of post-treatment relative time period-specific
 effects to be estimated. {p_end}
 
 {phang}{opt pretrend:test(powerlevels)}: Reports Roth (2022) pre-trend power diagnostics for each
 requested power level. Requires {it:esfixedbaseperiod} and {it:esprelength()}. Reported results
-include:
-the slope of the line fit through the pre-treatment period-specific event horizon coefficients, the
+include: the
+slope of the line fit through the pre-treatment period-specific event horizon coefficients, the
 joint test of the hypothesis that all pre-treatment coefficients are 
 zero, the probability (given the observed variance-covariance structure of the pre-treatment
 coefficients) that at least one pre-treatment coefficient 
@@ -525,11 +526,13 @@ pre-trends.  {p_end}
 
 {phang}{opt makep:lots}: Produce event study plots. {p_end}
 
+{phang}{opt noplotnote}: Disables display of plot footnote specifying CI type.{p_end}
+
 {phang}{opt oos:treatedcontrols(integer)}: By default, {it:wooldid} uses cohorts treated after the
 end of the sample the same way as never-treated control cohorts (i.e., such cohorts are
 "out-of-sample treated controls"). When this option is specified with a value of T, cohorts treated
-within T periods of the end of sample are instead handled the same as other treated cohorts.
-Such cohorts are potentially allowed to contribute to pre-treatment relative time period-specific
+within T periods of the end of sample are instead handled the same as other treated cohorts. Such
+cohorts are potentially allowed to contribute to pre-treatment relative time period-specific
 effects when this option is specified,
 but not otherwise. Note that if {it:esfixedbaseperiod} is specified, the out-of-sample-treated
 cohorts will be dropped if the specified reference period is not observed
@@ -578,8 +581,8 @@ assumption violations from detection. {p_end}
 {dlgtab:Subgroup Effects}
 
 {phang}{opt sub:groups()}: Specifies the subgroup (SG) variable, whose levels specify subgroups for
-which {it:wooldid} will compute subgroup specific estimates.
-The SG variable must consist of non-negative integer values (or missing values) and its levels must
+which {it:wooldid} will compute subgroup-specific estimates. The
+SG variable must consist of non-negative integer values (or missing values) and its levels must
 specify collections of cohorts i. For estimates to be valid, a given cohort i cannot
 be split across multiple subgroups. Cohorts with all missing values are not placed in any subgroup
 and are ignored when performing subgroup computations.   {p_end}
@@ -590,13 +593,13 @@ i into different subgroups, {it:wooldid} will estimate treatment effects separat
 for each subgroup (i.e., each level of the SG variable). This is achieved without modification to
 the underlying
 regression specification in step 1 (see {help wooldid##description:here}). Rather, it is done by
-carrying out the margins calculations in step (2) within the subsamples of the data
-specified by the subgroup variable.
-Additionally, {it:wooldid} computes all possible pairwise comparisons of the overall
+carrying out the margins calculations in step 2 within the subsamples of the data
+specified by the subgroup variable. Additionally,
+{it:wooldid} computes all possible pairwise comparisons of the overall
 effects (and pre-treatment effects) estimates by SG (e.g., SG 1 vs 2, 1 vs 3, 2 vs 3, etc.),
-presenting for each comparison the difference in effect estimates and a p-value for each difference.
-A joint test of the hypothesis that all SGs share the same effect estimate (normalized to be the
-effect estimate of the numerically lowest numbered SG) is also computed.  {p_end}
+presenting for each comparison the difference in effect estimates and a p-value for each
+difference. A joint test of the hypothesis that all SGs share the same effect estimate (normalized
+to be the effect estimate of the numerically lowest numbered SG) is also computed. {p_end}
 
 
 
@@ -606,11 +609,11 @@ effect estimate of the numerically lowest numbered SG) is also computed.  {p_end
 {phang}{opt contreat(varname)}: The continuous treatment variable. Must be defined for all
 observations (set to 0 if not naturally defined within untreated cohort-periods).{p_end}
 
-{phang}{opt contreatelas:ticity}: Compute AME-type estimates as dyex semielasticities, i.e. the
+{phang}{opt contreatelas:ticity}: Compute AME-type estimates as dyex semielasticities, i.e., the
 level change in y/% change in contreat. Achieved by modifying the calculation done at the 
 margins calculation stage. Successful estimation of these elasticities tends to require a larger
-sample, as well as y and contreat variables that are not sparsely distributed. 
-Note: with {it:poisson}, yields regular elasticities rather than semielasticities. {p_end}
+sample, as well as y and contreat variables that are not sparsely distributed. Note: with
+{it:poisson}, yields regular elasticities rather than semielasticities. {p_end}
 
 {phang}{opt contreatw:ithin}: Specify this when you wish to use only within-treated cohort variation
 in the continuous treatment variable. This option disables a number of estimability checks 
@@ -624,11 +627,11 @@ degree. Be cautious using higher degree polynomials. {p_end}
 {phang}{opt lattice(latticevar OR latticetype latticenum)}: Specifies a lattice variable, a variable
 specifying groups of observations across which the effect of {it:contreat} is
 allowed to vary, even within cohort-periods and within the reference period. If just the name of a
-variable is passed to {it:lattice()}, this variable will be used as the lattice variable.
-If instead a lattice type and a lattice number are passed, this option will generate a lattice
+variable is passed to {it:lattice()}, this variable will be used as the lattice variable. If
+instead a lattice type and a lattice number are passed, this option will generate a lattice
 variable using {it:latticenum} quantiles, with the quantiles being formed within groups
 according to the {it:latticetype} (see below). Any specified sample weights will be used when
-constructing the lattice. If {it:lattice} is not specified, {it:wooldid} will proceed without
+constructing the lattice. If {it:lattice()} is not specified, {it:wooldid} will proceed without
 using a lattice variable (as though you specified a lattice variable that is always 1). {p_end}
 
 {phang} {it:latticetype:} Specifies groups in which to estimate {it:latticenum} quantiles of
@@ -717,10 +720,10 @@ appropriate way to handle cases where the variable is unknowable or undefined ou
 of treated cohort-periods. If this option is specified when the always 0 condition is not met,
 {it:wooldid} will return poorly identified estimates. {p_end}
 
-{pstd} {ul:On Specifying contreatcontrols() and lattice:} The regression equation {it:wooldid}
+{pstd} {ul:On Specifying contreatcontrols() and lattice():} The regression equation {it:wooldid}
 adopts when estimating
-the effects of a continuous treatment variable is:
-Y_jt = fe_i + fe_t + sum_over_it_in_Z(beta_it * TreatedFlag_it * Tz_it + TreatedFlag_it * Tz_it *
+the effects of a continuous treatment variable is: Y_jt
+= fe_i + fe_t + sum_over_it_in_Z(beta_it * TreatedFlag_it * Tz_it + TreatedFlag_it * Tz_it *
 f(Contreat_jt)) + g(f(Contreat_jt)) {p_end}
 
 {pstd} The idea behind this approach is that, just as each i-t cell is allowed its own treatment
@@ -738,7 +741,7 @@ f(Contreat_jt) = beta_it1*Contreat_jt^1 + beta_it2*Contreat_jt^2 + ... + beta_it
 where p is the polynomial order specified in {it:contreatpoly(p)}. If a lattice variable is
 specified, this is modified to f(Contreat_jt) = sum_over_l_in_L[L_l + L_l * Poly(Contreat_jt)],
 where L_l is an indicator variable that is one if a given observation falls in
- lattice bin l and is 0 otherwise and where Poly(Contreat_jt) is a term capturing the user specified
+ lattice bin l and is 0 otherwise and where Poly(Contreat_jt) is a term capturing the user-specified
 number of polynomial terms of Contreat_jt. {p_end}
 
 {pstd} It is important to note that specifying a lattice has two effects on the function f(). First,
@@ -764,7 +767,7 @@ continuous treatment-equivalent of the binary treatment's fixed effects. As such
 Contreat_jt. This leads to a complex set of choices: since average marginal effects of
  Contreat_jt can be identified using only within cohort-period variation in treatment intensity,
 many approaches to identification exist. {p_end}
- {pstd} The first set of options for specifying g() include the control types {it:basic},
+ {pstd} The first set of options for specifying g() includes the control types {it:basic},
 {it:byTreated}, {it:byTtre}, and {it:byCohort}. These options are analogous to specifying different
  types of unit fixed effects, and are implemented by including interactions between f(Contreat_jt)
 and then either a constant ({it:basic}), a treatment vs control group indicator ({it:byTreated}),
@@ -779,7 +782,7 @@ Contreat_jt relative to which Contreat_jt effects are estimated in treated cells
 {pstd} In addition to the above control types, {it:byTime} can be specified to add interactions
 between time period indicator variables and f(Contreat_jt) to g(). These time period
 interactions can serve a role analogous to that of the second diff in the binary
-difference-in-differences case, partialling out time period specific effects of Contreat_jt. The
+difference-in-differences case, partialling out time period-specific effects of Contreat_jt. The
 control type
 {it:byTime} can be specified on its own, or in conjunction with another control type. For example,
 if both of the control types {it:byCohort} and {it:byTime} are specified,
@@ -788,7 +791,7 @@ one would have g() = sum_over_i[fe_i*f(Contreat_jt)] + sum_over_t[fe_t*f(Contrea
 {pstd} If the continuous treatment variable is not meaningfully defined outside of treated
 cohort-periods, the control type {it:untreatedZero} can be used to specify g() = 0. By
 not including a g() function at all, identification of marginal effects of Contreat_jt will occur
-using only within treated cohort-period variation. Note: specifying {it:untreatedZero}
+using only within treated cohort-period variation. Note: {it:untreatedZero}
 makes other technical changes to the estimation process in order to facilitate this case and should
 not be specified outside of this narrow situation. {p_end}
 
@@ -811,11 +814,11 @@ partial out genuine treatment effects for some group, threatening identification
 specification as controls, without any modification. {p_end}
 
 {phang}{opt fe()}: Specify fixed effects. The contents of this option are passed directly to
-{it:reghdfe} as fixed effects (into its absorb statement) without modification. 
-Variables given will be interpreted as categorical variables, though i.X##c.X2 type notation is also
+{it:reghdfe} as fixed effects (into its absorb statement) without modification. Variables
+given will be interpreted as categorical variables, though i.X##c.X2 type notation is also
 permitted for passing heterogeneous slope controls and the like.  {p_end}
 
-{phang}{opt timetrend:s}: Control for cohort specific time trends in the regression (i.e., for
+{phang}{opt timetrend:s}: Control for cohort-specific time trends in the regression (i.e., for
 i.i##c.t). Importantly, this option is required for heterogeneous time trend controls to work,
 even when they are specified manually, as it also updates {it:wooldid}'s various estimability
 checks, drops cohorts without sufficient pre-treatment data to estimate a time trend,
@@ -825,7 +828,7 @@ automatically include any time trends that are a function of any included contin
 variable.  {p_end}
 
 {phang}{opt woolc:ontrols(controls[, noabsorb])}: Implements the specified controls
-following Wooldridge (2021). For each control {it:x} specified, includes: cohort {it:i} X {it:x}
+following Wooldridge (2025). For each control {it:x} specified, includes: cohort {it:i} X {it:x}
 interaction terms, period {it:t} X {it:x} interaction terms, and interactions between the indicators
 for all non-reference-period cohort-period cells and a version of {it:x} that has been de-meaned
 within {it:i-t} cells. To speed estimation, by default, all of these terms are absorbed with the
@@ -850,19 +853,19 @@ produced in {it:wooldid}'s margins calculation stage. Such controls are best spe
 
 {phang}{opt update}: If specified, the command {it:wooldid,} {it:update} will update your local
 installation of {it:wooldid} based on the most recent edition of the program available on
-github. {p_end}
+GitHub. {p_end}
 
 {phang}{opt fast:nose}: Forgo standard error estimation for an increase in estimation speed. {p_end}
 
 {phang}{opt regtol(#)}: Specifies the convergence tolerance to be used by {it:reghdfe} and
-{it:ppmlhdfe}. By default, {it:reghdfe} sets a value of 8; {it:wooldid} has a default of 9.
-You may wish to set this higher or lower; higher may be advisable in settings where you ask
+{it:ppmlhdfe}. By default, {it:reghdfe} sets a value of 8; {it:wooldid} has a default of 9. You
+may wish to set this higher or lower; higher may be advisable in settings where you ask
 {it:reghdfe} to absorb interaction terms with many continuous variables -- as tends
 to occur when using continuous treatment variables. {p_end}
 
 {phang}{opt ccno:absorb}: Forces continuous treatment controls to be included in the main regression
-statement, rather than in the {it:absorb()} option, which is the default
-whenever using the commands {it:reghdfe} or {it:ppmlhdfe} to estimate the underlying
+statement, rather than in the {it:absorb()} option, which is usually the default
+when using the commands {it:reghdfe} or {it:ppmlhdfe} to estimate the underlying
 regression. Under certain conditions, this can improve estimation stability and avoid problems
 with variables being inappropriately dropped from the regression. {p_end}
 
@@ -878,16 +881,16 @@ in some cases.  {p_end}
 randomization inference, and simultaneous bands results.  {p_end}
 
 {phang}{opt ver:bose}: Prints the regression command {it:wooldid} uses and prints progress reports
-throughout the estimation process.
-This option also stores the underlying regression model used by {it:wooldid} to
+throughout the estimation process. This
+option also stores the underlying regression model used by {it:wooldid} to
 {it:___wooldidfullmodel}; this model can be accessed using {it:estimates restore}. {p_end}
 
 {phang}{opt iteffects}: Produce the full table of cohort-period (i-t) level effects, labelled by
 cohort, period, etc. Not available with continuous treatments. {p_end}
 
 {phang}{opt safety(string)}: When {it:safety(off)} is not explicitly specified, {it:wooldid} will
-caution the user or halt estimation when {it:wooldid} is likely to yield unreliable estimates.
-Most important among these checks are tests for whether or not a variable intended to capture the
+caution the user or halt estimation when {it:wooldid} is likely to yield unreliable estimates. Most
+important among these checks are tests for whether or not a variable intended to capture the
 treatment effect in a given i-t cell was dropped from the underlying regression for
 multicollinearity, as may occur if one's fixed effects or continuous treatment control variables
 partial out one of the main effects. Identification failures of this sort will generally be
@@ -965,17 +968,22 @@ treatment); [type] is cfxpost (post-treatment period), cfxpre (pre-treatment per
 or a fixed reference period. {p_end}
 
 {synopt:{it:e(b_es_att)}, {it:e(V_es_att)}} The ATT event study coefficients and their covariance
-(e.g., for {it:honestdid}); {it:e(numpre_att)} is the number of pre-treatment coefficients. Likewise
+(e.g., for {it:honestdid}, which presumes {it:esfixedbaseperiod} with the default
+{it:esrelativeto(-1)}); {it:e(numpre_att)} is the number of pre-treatment coefficients. Likewise
 for ATT_it, AME, and AME_it, and for subgroups (e.g., {it:e(b_es_att_s1)} for subgroup 1).{p_end}
 
 {synopt:{it:bootstrap()} Results} {it:e(bootdist)} (one row per replicate) and the bootstrap
 intervals and p-values in {it:e(boot_ci_*)} and {it:e(boot_p_*)}.{p_end}
 
+{synopt:{it:simultaneousbands} Results} {it:e(esband_att)} (the band's lower and upper endpoints
+by relative period); likewise for ATT_it, AME, and AME_it, and for subgroups (e.g.,
+{it:e(esband_att_s1)} for subgroup 1).{p_end}
+
 {synopt:Other Items} {it:e(ll)}, {it:e(ll_0)}, {it:e(rmse)}, {it:e(rss)}, {it:e(F)}, and
 {it:e(chi2)} (poisson only) are passed through directly from the underlying regression estimator,
 wherever available. {p_end}
 
-{pstd} Outside of e(), {it:saveplots()} writes its files to STATA's working directory, and
+{pstd} Outside of e(), {it:saveplots()} writes its files to Stata's working directory, and
 {it:verbose} stores the stage 1 underlying regression as the model {it:___wooldidfullmodel} (see
 those options). {p_end}
 
@@ -999,7 +1007,7 @@ unit:{p_end}
 
 {p 10 10} {cmd:wooldid y i t ttre, cluster(unit) att}
 
-{phang}1) Conventional diff-in-diff, targeting both ATT and ATT_it, with production of a histogram
+{phang}1) Conventional diff-in-diff, targeting both ATT and ATT_it, with production of histograms
 showing cohort-i specific effects: {p_end}
 
 {p 10 10}   {cmd:wooldid y i t ttre, att att_it histogramcohorteffects}
@@ -1033,7 +1041,7 @@ of the period immediately prior to treatment:{p_end}
 {phang}7) Difference-in-differences with a treatment intensity variable (one that is 0 outside the
 treatment period), estimated using a stepwise-linear function and a lattice with 5 quantiles
 (formed based on the treated group's treatment period), and generating continuous treatment effects
-plots for the post treatment period:{p_end}
+plots for the post-treatment period:{p_end}
 
 {p 10 10}   {cmd:wooldid y i t ttre, contreat(intensity) contreatcontrols(untreatedZero)}{...}
 {cmd: makecfxplot lattice(baseTreatedPost 5)}
@@ -1053,13 +1061,13 @@ with continuous treatment effects plots for the pre-treatment period:{p_end}
 
 {pstd}{ul:Known Issues:} {p_end}
 
-{p 10 10}   Estimation with cohort-specific time trends sometimes encounters numerical stability and
-related issues. 
-It is advised that you do not manually specify time-trends variables for inclusion
+{p 10 10 2} Estimation with cohort-specific time trends sometimes encounters numerical stability and
+related issues. It
+is advised that you do not manually specify time-trends variables for inclusion
 in the fixed effects (i.e., in the {it:absorb()} statement when using {it:reghdfe}). Estimate
 stability seems greater when the option {it:esfixedbaseperiod} is specified.
 
-{p 10 10}   The automatic tests for model identification that {it:wooldid} implements are not fully
+{p 10 10 2} The automatic tests for model identification that {it:wooldid} implements are not fully
 comprehensive: {it:wooldid} will almost always succeed in identifying
 when a treatment effect has been partialled out by a fixed effect in the binary treatment case and
 will often succeed in doing so when a continuous treatment variable is specified
@@ -1067,7 +1075,7 @@ without a lattice variable or any polynomial terms. However, when a continuous t
 specified with a lattice and/or a polynomial term, and especially in the presence of an
 unbalanced panel, {it:wooldid} will be unlikely to detect problems related to important treatment
 effects being partialled out by controls or fixed effects. As such, one should
-be very careful when specifying one's fixed effects and {it:contreatcontrols} when using a
+be very careful when specifying one's fixed effects and {it:contreatcontrols()} when using a
 continuous treatment.
 
 {pstd}If you encounter a bug - be it the program crashing or just the program delivering a weird
@@ -1084,8 +1092,8 @@ help and offer guidance on how to use this program.{p_end}
 {title:Citations}
 
 {phang} Correia, Sergio. reghdfe: Stata module for linear and instrumental-variable/gmm regression
-absorbing multiple levels of fixed effects. Statistical Software Components s457874, 2017.
-Boston College Department of Economics. https://ideas.repec.org/c/boc/bocode/s457874.html {p_end}
+absorbing multiple levels of fixed effects. Statistical Software Components s457874, 2017. Boston
+College Department of Economics. https://ideas.repec.org/c/boc/bocode/s457874.html {p_end}
 
 {phang} Ibragimov, Rustam and Muller, Ulrich K. t-Statistic Based Correlation and Heterogeneity
 Robust Inference. Journal of Business & Economic Statistics, 2010. {p_end}
@@ -1094,8 +1102,7 @@ Robust Inference. Journal of Business & Economic Statistics, 2010. {p_end}
 Trends. American Economic Review: Insights, 2022. {p_end}
 
 {phang} Wooldridge, Jeffrey M. Two-Way Fixed Effects, the Two-Way Mundlak Regression, and
-Difference-in-differences Estimators. Working Paper,
-2021. https://papers.ssrn.com/sol3/papers.cfm?abstract_id=3906345 {p_end}
+Difference-in-differences Estimators. Empirical Economics, 2025. {p_end}
 
 
 
@@ -1106,9 +1113,10 @@ Difference-in-differences Estimators. Working Paper,
 
 {pstd} Contact: thomas.hegland@ahrq.hhs.gov, thomashegland.com, @thomas_hegland  {p_end}
 
-{pstd} Citation: Hegland, Thomas A. wooldid: Estimation of Difference-in-Differences Treatment
-Effects with Staggered Treatment Onset Using Heterogeneity-Robust Two-Way
-Fixed Effects Regressions. Statistical Software Components s459238, 2023.{p_end}
+{pstd} Citation: Hegland, Thomas A. wooldid: Stata module to estimate Difference-in-Differences
+Treatment Effects with Staggered Treatment Onset Using Heterogeneity-Robust Two-Way Fixed Effects
+Regressions. Statistical Software Components s459238, 2023. Boston College Department of
+Economics. https://ideas.repec.org/c/boc/bocode/s459238.html {p_end}
 
 
 
