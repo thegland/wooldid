@@ -3,7 +3,6 @@
 {vieweralsosee "reghdfe" "help reghdfe"}{...}
 {vieweralsosee "ftools" "help ftools"}{...}
 {vieweralsosee "ppmlhdfe" "help ppmlhdfe"}{...}
-{vieweralsosee "gtools" "help gtools"}{...}
 {vieweralsosee "margins" "help margins"}{...}
 {vieweralsosee "hdidregress" "help hdidregress"}{...}
 {vieweralsosee "did_imputation" "help did_imputation"}{...}
@@ -48,8 +47,7 @@ simultaneous bands, and Ibragimov and Muller (2010) style cluster-robust inferen
 
 {pstd}{ul:Dependencies:} {cmd:wooldid} requires users have Stata 16 or higher installed,
 {help reghdfe} version 5.7.3 or higher, 
-{help ftools}, and {help gtools}. Poisson estimation also requires the package
-{help ppmlhdfe}. {p_end}
+{help ftools}, and {help ppmlhdfe} (for Poisson estimation). {p_end}
 
 {pstd}{ul:GitHub Link:} {browse "https://github.com/thegland/wooldid/"} - the command
 {it:wooldid, update} will cause this program to update itself using the materials
@@ -104,8 +102,8 @@ never-treated cohorts; cohorts treated before the sample begins are dropped. {p_
 {opt pois:son}    {p_end}
 
 {synopt : {help wooldid##eventstudy:Event Study Estimation:}}  {opt esf:ixedbaseperiod}
-{opt esr:elativeto(-int)} {opt espre:length(int>=0)} {opt espost:length(int>=0)}
- {opt pretrend:test(powerlevels)}  {opt makep:lots} {opt noplotnote}
+{opt esr:elativeto(-int)} {opt espre:length(int>=0)} {opt espost:length(int>=0)} 
+{opt makep:lots} {opt noplotnote} {opt pretrend:test(powerlevels)} 
 {opt oos:treatedcontrols(int>=0)}   {p_end}
 
 {synopt : {help wooldid##interactions:Subgroup Effects:}}
@@ -410,12 +408,18 @@ constant the number of clusters per treatment onset date
 and the number of untreated clusters. If {it:probabilities} is specified, clusters are rerandomized
 based on user-specified probabilities of falling in 
 any given treatment onset group, allowing the number of clusters per onset date to
-change. Note: {it:randinf()} requires users 
+change. Across both cases, {it:randinf()} requires users 
 specify a clustering scheme where each cluster has one treatment onset date (or is untreated) and
 either (a) all cohorts are subsets of clusters (including the case where the cluster variable is
 the 
 cohort variable {it:i}), or (b) all clusters are subsets of cohorts and cohorts group observations
-by treatment onset date.  {p_end}
+by treatment onset date. Caution: when using randomization inference, controls that are a function of 
+either treatment timing or cohort identity will fail to estimate correctly when there exists at least 
+one cohort {it:i} that contains more than 1 cluster - though manually specified interactions between 
+the cohort variable and other variables are acceptable. This occurs because in this case, {it:wooldid} 
+must rebuild the cohort variable within each randomization, and will not know to rebuild custom variables 
+that depend on cohort identity or treatment timing (the cohort variable however will be rebuilt, 
+identified, and substituted out in any formula you specify).
 
 {phang}{opt ristr:ata(variable)}: Specify strata containing clusters such that, with
 {it:randinf(shuffle)}, treatment onset dates and 
@@ -508,36 +512,31 @@ period-specific effects that are presented.{p_end}
 {phang}{opt espost:length(integer)}: The number of post-treatment relative time period-specific
 effects to be estimated. {p_end}
 
-{phang}{opt pretrend:test(powerlevels)}: Reports Roth (2022) pre-trend power diagnostics for each
-requested power level. Requires {it:esfixedbaseperiod}, {it:esprelength()}, and {it:att} or
-{it:att_it} (the default {it:att} counts); not available with {it:timetrends} or
-{it:randinf()}. ATT_it and AME_it results appear only when {it:att_it} is requested. Reported
-results include: the slope of the line fit through the pre-treatment period-specific event horizon
-coefficients, the joint test of the hypothesis that all pre-treatment coefficients are
-zero, the probability (given the observed variance-covariance structure of the pre-treatment
-coefficients) that at least one pre-treatment coefficient
+{phang}{opt makep:lots}: Produce event study plots. {p_end}
+
+{phang}{opt noplotnote}: Disables display of plot footnote specifying CI type.{p_end}
+
+{phang}{opt pretrend:test(powerlevels)}: Reports pre-trend testing results, including 
+Roth (2022)-inspired diagnostics for each requested power level. Reported results include: 
+the joint test of the hypothesis that all pre-treatment coefficients are zero, the slope of 
+the line fit through the pre-treatment period-specific event horizon coefficients, 
+the probability (given the observed variance-covariance 
+of the pre-treatment coefficients) that at least one pre-treatment coefficient
 would be statistically significant (at the 5% level) in the absence of a pre-trend, and a table
 showing - given the observed variance-covariance structure of the
 pre-treatment coefficients - (a) the minimum detectable trend (mdt) that causes the joint test of
 the pre-treatment coefficient null to reject (at the 5% level) at
-the user-specified power level, (b) the mdt that causes at least one pre-treatment coefficient to be
-rejected (at the 5% level) at the user-specified power level, and
+the user-specified power level, (b) the mdt that causes at least one pre-treatment coefficient 
+to be rejected at the specified power level, and
 (c)/(d) the biases in the main treatment effect implied by those smallest detectable
-pre-trends, conditional on passing the corresponding pre-test (Roth 2022, Proposition 1). Two
-further tables follow. The first gives, at each mdt, the likelihood ratio (the likelihood of the
+pre-trends, conditional on passing the corresponding pre-trend test. 
+An additional table shows, for each mdt, the likelihood ratio (the likelihood of the
 observed pre-treatment coefficients under that trend, relative to no trend) and the Bayes factor
-(the probability of passing the pre-test under that trend, relative to no trend). The second gives
-the expected event study after passing the pre-test in (b): for each relative time period, the
-estimate, the trend at the mdt in (b), and the expected coefficient under that trend and no
-treatment effect, conditional on passing. With {it:makeplots}, the second table is also drawn as a
-separate event study plot for each estimate type. Roth (2022) computes power only for the pre-test
-in (b); the joint-test results (a) and (c) are {it:wooldid}'s extension. With few clusters the two
-differ slightly in what they assume: the mdt in (a) uses the F distribution, while the bias in (c)
-conditions on passing the joint test under the normal approximation. {p_end}
-
-{phang}{opt makep:lots}: Produce event study plots. {p_end}
-
-{phang}{opt noplotnote}: Disables display of plot footnote specifying CI type.{p_end}
+(the probability of passing the pre-test under that trend, relative to under no trend). 
+A final table shows the event study estimates one would expect to observe given no treatment 
+effect, given that they pass the given pre-trend test, and given the presence of a pre-trend equal 
+to the mdt. With {it:makeplots}, these will be plotted on an event study plot.
+Note: requires {it:esfixedbaseperiod}. {p_end}
 
 {phang}{opt oos:treatedcontrols(integer)}: By default, {it:wooldid} uses cohorts treated after the
 end of the sample the same way as never-treated control cohorts (i.e., such cohorts are
