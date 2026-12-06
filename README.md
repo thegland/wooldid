@@ -32,7 +32,7 @@ or
   ```
  net install wooldid, from(https://raw.githubusercontent.com/thegland/wooldid/main/wooldidinstall/) replace
   ```
-Note: _wooldid_ requires _reghdfe_, _ftools_, and _gtools_ as dependencies. For poisson estimation, it also requires _ppmlhdfe_.
+Note: _wooldid_ requires _reghdfe_, _ftools_, and (for Poisson estimation) _ppmlhdfe_.
 
 &nbsp;
     
@@ -73,7 +73,7 @@ wooldid y i t ttre [if] [aw/pw=weights], options
 - esfixedbaseperiod - specifies use of a fixed reference period, rather than a pooled one
 - esprelength(_int>=0_) - number of pre-treatment coefficients
 - espostlength(_int>=0_) - number of post-treatment coefficients
-- pretrendtest(_powerlevels_) - Roth (2022) pre-trend power diagnostics for each requested power level: the slope of the line fit through the pre-treatment period-specific event horizon coefficients, the joint test of the hypothesis that all pre-treatment coefficients are zero, the probability that at least one pre-treatment coefficient would be statistically significant (at the 5% level) in the absence of a pre-trend, the minimum detectable trend (mdt) that causes the joint test to reject and the mdt that causes at least one pre-treatment coefficient to be rejected at the user-specified power level, and the biases in the main treatment effect implied by those smallest detectable pre-trends. Requires esfixedbaseperiod.
+- pretrendtest(_powerlevels_) - pre-trend testing suite, including Roth (2022)-inspired pre-trend power diagnostics. Presents: the slope of the line fit through the pre-treatment period-specific event horizon coefficients, the joint test of the hypothesis that all pre-treatment coefficients are zero, the probability that at least one pre-treatment coefficient would be statistically significant (at the 5% level) in the absence of a pre-trend, the minimum detectable trend (mdt) that causes a given pre-trend test to reject, the biases in the main treatment effect implied by those smallest detectable pre-trends, the Bayes factors and likelihood ratios associated with those mdts, and simulated event studies given those mdts in the absence of treatment effects. Requires esfixedbaseperiod.
 - makeplots - produce event study plots
 - esrelativeto(_-int_) - choice of reference period if a fixed period is being used; default: period immediately prior to treatment
 - oostreatedcontrols(_int>=0_) - determines how cohorts treated after the end of the sample are handled
