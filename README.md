@@ -49,7 +49,7 @@ wooldid y i t ttre [if] [aw/pw=weights], options
 ```
 
 - y is the outcome variable
-- i identifies cohorts, which may contain one or more observations per cohort-time period
+- i identifies cohorts, which should contain multiple observations per cohort-period (minimally, cohorts should group units by period of treatment onset)
 - t is the time variable
 - ttre is a variable containing cohort-specific dates of treatment onset; missing indicates never-treated cohorts
 
