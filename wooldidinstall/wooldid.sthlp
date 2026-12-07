@@ -45,7 +45,7 @@ simultaneous bands, and Ibragimov and Muller (2010) style cluster-robust inferen
 {help wooldid##bugs:Bugs and Assistance}, {help wooldid##citations:Citations},
 {help wooldid##author:Author Info and How to Cite}, {help wooldid##disclaimer:Disclaimer} {p_end}
 
-{pstd}{ul:Dependencies:} {cmd:wooldid} requires users have Stata 16 or higher installed,
+{pstd}{ul:Dependencies:} {cmd:wooldid} requires users have Stata 17 or higher installed (should also work with Stata 16, but this is less extensively tested),
 {help reghdfe} version 5.7.3 or higher, 
 {help ftools}, and {help ppmlhdfe} (for Poisson estimation). {p_end}
 
