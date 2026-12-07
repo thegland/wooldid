@@ -10,7 +10,7 @@ scalar|escomp_trtN|+1.2c00000000000X+009
 scalar|escomp_trtW|+1.2c00000000000X+009
 scalar|ypre_mean|+1.0d1cfc7201934X+001
 scalar|ypre_med|+1.153e3a0000000X+001
-scalar|ypre_sd|+1.de7707ca1dd0eX-001
+scalar|ypre_sd|+1.de7707ca1dd10X-001
 scalar|ypre_iqr|+1.55b1760000000X+000
 scalar|N|+1.e000000000000X+009
 scalar|Nclus|+1.4000000000000X+006
@@ -190,7 +190,7 @@ mat|summarystats|1|7|-1.a959b40000000X-002
 mat|summarystats|1|8|+1.967e260000000X+002
 mat|summarystats|2|1|+1.0d1cfc7201934X+001
 mat|summarystats|2|2|+1.153e3a0000000X+001
-mat|summarystats|2|3|+1.de7707ca1dd0eX-001
+mat|summarystats|2|3|+1.de7707ca1dd10X-001
 mat|summarystats|2|4|+1.55b1760000000X+000
 mat|summarystats|2|5|+1.740f8a0000002X+000
 mat|summarystats|2|6|+1.64e0800000001X+001
@@ -198,7 +198,7 @@ mat|summarystats|2|7|-1.9cb5a1fffffffX-002
 mat|summarystats|2|8|+1.1feb800000000X+002
 mat|summarystats|3|1|+1.9f305ab904a78X+001
 mat|summarystats|3|2|+1.a542700000001X+001
-mat|summarystats|3|3|+1.f0300bbd93677X-001
+mat|summarystats|3|3|+1.f0300bbd93678X-001
 mat|summarystats|3|4|+1.5760ec0000000X+000
 mat|summarystats|3|5|+1.4c414e0000000X+001
 mat|summarystats|3|6|+1.f7f1c40000000X+001

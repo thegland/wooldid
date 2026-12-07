@@ -64,7 +64,7 @@ returned results, down to the last bit.
   It parses `%21x` and compares numerically with a relative tolerance and no absolute floor;
   missing values and strings compare exactly. A dump's `files|` line (the files a configuration
   saved) compares as a string. It tests itself on startup. `--rtol 0` is strict bit-exactness.
-- `baseline/`: the reference outputs (gtools active, Stata 19 MP, ONE processor, which
+- `baseline/`: the reference outputs (Stata 19 MP, ONE processor, which
   `runbattery.do` sets). The battery is bit-reproducible at a fixed processor count. Between one
   processor and eight most configurations agree to 1e-12, and a few cells near zero and the
   simulated band critical value move more, so a comparison across processor counts needs a

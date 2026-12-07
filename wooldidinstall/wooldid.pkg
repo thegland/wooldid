@@ -33,11 +33,11 @@ d KW: did
 d KW: twfe
 d KW: staggered
 d
-d Requires: Stata 16, reghdfe version 5.7.3, ftools, gtools
+d Requires: Stata 16, reghdfe version 5.7.3, ftools
 d
 d Optional packages: ppmlhdfe
 d
-d Distribution-Date: 20261128
+d Distribution-Date: 20261207
 d
 
 f wooldid.ado

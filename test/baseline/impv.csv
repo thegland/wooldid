@@ -45,8 +45,8 @@ mat|b|1|1|+1.7d797a08b0d73X-001
 mat|b|1|2|-1.7680ee08329a6X-005
 mat|b|1|3|-1.a75b137ac73adX-007
 mat|b|1|4|-1.41958b98d9b29X-004
-mat|b|1|5|+1.af3a1613d633dX-001
-mat|b|1|6|+1.8fd5475f14ff8X-001
+mat|b|1|5|+1.af3a1613d633bX-001
+mat|b|1|6|+1.8fd5475f14ffaX-001
 matnames|V|6x6|main_att pretreatment_att ES_att_pre2 ES_att_pre1 ES_att_post0 ES_att_post1|main_att pretreatment_att ES_att_pre2 ES_att_pre1 ES_att_post0 ES_att_post1
 mat|V|1|1|+1.11bc3321859f5X-008
 mat|V|1|2|+0.0000000000000X-3ff
@@ -113,19 +113,19 @@ mat|wdidmainresults|4|4|+1.1b454b3c8b6cbX-002
 mat|wdidmainresults|4|5|-1.c67e85854f653X-003
 mat|wdidmainresults|4|6|+1.09d1f3d8eb653X-004
 mat|wdidmainresults|4|7|-1.0000000000000X+000
-mat|wdidmainresults|5|1|+1.af3a1613d633dX-001
+mat|wdidmainresults|5|1|+1.af3a1613d633bX-001
 mat|wdidmainresults|5|2|+1.9bc1893fc4f12X-004
 mat|wdidmainresults|5|3|+1.0c1b08125fffaX+003
 mat|wdidmainresults|5|4|+1.be338bd9913e2X-023
-mat|wdidmainresults|5|5|+1.47cb897bc562eX-001
+mat|wdidmainresults|5|5|+1.47cb897bc562cX-001
 mat|wdidmainresults|5|6|+1.0b545155f3826X+000
 mat|wdidmainresults|5|7|+0.0000000000000X-3ff
-mat|wdidmainresults|6|1|+1.8fd5475f14ff8X-001
+mat|wdidmainresults|6|1|+1.8fd5475f14ffaX-001
 mat|wdidmainresults|6|2|+1.58b459bcaab81X-004
 mat|wdidmainresults|6|3|+1.28f12deb3e222X+003
 mat|wdidmainresults|6|4|+1.3f561294352f7X-027
-mat|wdidmainresults|6|5|+1.393e9232d481fX-001
-mat|wdidmainresults|6|6|+1.e66bfc8b557d1X-001
+mat|wdidmainresults|6|5|+1.393e9232d4821X-001
+mat|wdidmainresults|6|6|+1.e66bfc8b557d3X-001
 mat|wdidmainresults|6|7|+1.0000000000000X+000
 matnames|escomp|4x8|pre2 pre1 post0 post1|ncohorts nunits nclusters nobs sumw_att wshare_att wshare_att_it relyr
 mat|escomp|1|1|+1.0000000000000X+001

@@ -1166,9 +1166,13 @@ qui gen byte uf = d == 0
 wc_kh y id x uf
 local hk = r(k)
 local hp = r(p)
-qui gegen double lo = min(x) if uf, by(id)
-qui gegen double hi = max(x) if uf, by(id)
-qui gegen byte tg = tag(id) if g > 0 & uf & lo == hi
+* official egen (no gtools): the same values as gegen here; egen sorts internally, so the sort
+* RNG state is put back and the wooldid call below starts from the state gegen left
+local srs `c(sortrngstate)'
+qui egen double lo = min(x) if uf, by(id)
+qui egen double hi = max(x) if uf, by(id)
+qui egen byte tg = tag(id) if g > 0 & uf & lo == hi
+set sortrngstate `srs'
 qui count if tg == 1
 local nt = r(N)
 drop lo hi tg
@@ -1363,9 +1367,12 @@ program define wc_one, rclass
   args xv bv uf rs
   if `"`rs'"' == "" local rs 1
   tempvar lo hi tg
-  qui gegen double `lo' = min(`xv') if `uf' & (`rs'), by(`bv')
-  qui gegen double `hi' = max(`xv') if `uf' & (`rs'), by(`bv')
-  qui gegen byte `tg' = tag(`bv') if `uf' & (`rs') & `lo' == `hi'
+  * official egen, sort RNG state put back (as at W18)
+  local srs `c(sortrngstate)'
+  qui egen double `lo' = min(`xv') if `uf' & (`rs'), by(`bv')
+  qui egen double `hi' = max(`xv') if `uf' & (`rs'), by(`bv')
+  qui egen byte `tg' = tag(`bv') if `uf' & (`rs') & `lo' == `hi'
+  set sortrngstate `srs'
   qui count if `tg' == 1
   return scalar n = r(N)
 end

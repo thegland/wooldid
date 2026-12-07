@@ -8,7 +8,7 @@ scalar|escomp_refncoh|+1.0000000000000X+001
 scalar|escomp_refW|+1.2a00000000000X+007
 scalar|escomp_trtN|+1.2c00000000000X+009
 scalar|escomp_trtW|+1.2c00000000000X+009
-scalar|ypre_mean|+1.49cc7422ee348X+000
+scalar|ypre_mean|+1.49cc7422ee343X+000
 scalar|ypre_med|+1.4f123a4051e51X+000
 scalar|ypre_sd|+1.8f6edca6276e2X+000
 scalar|ypre_iqr|+1.0c224bec54829X+001
@@ -158,7 +158,7 @@ mat|wdidmainresults|7|5|+1.40124cd3a1650X+000
 mat|wdidmainresults|7|6|+1.169b58d10c49cX+001
 mat|wdidmainresults|7|7|+1.0000000000000X+001
 matnames|summarystats|4x8|y_insample y_pretreat y_posttreat y_control|mean median sd iqr p25 p75 min max
-mat|summarystats|1|1|+1.2c923895452dcX+001
+mat|summarystats|1|1|+1.2c923895452deX+001
 mat|summarystats|1|2|+1.16ebc53115b93X+001
 mat|summarystats|1|3|+1.0e71c618d30c9X+001
 mat|summarystats|1|4|+1.7dc004e6f6563X+001
@@ -166,7 +166,7 @@ mat|summarystats|1|5|+1.ac423de668fc0X-001
 mat|summarystats|1|6|+1.e8d0946090952X+001
 mat|summarystats|1|7|-1.e08e8a9d411f1X+001
 mat|summarystats|1|8|+1.27e6a350cbae5X+003
-mat|summarystats|2|1|+1.49cc7422ee348X+000
+mat|summarystats|2|1|+1.49cc7422ee343X+000
 mat|summarystats|2|2|+1.4f123a4051e51X+000
 mat|summarystats|2|3|+1.8f6edca6276e2X+000
 mat|summarystats|2|4|+1.0c224bec54829X+001
@@ -174,7 +174,7 @@ mat|summarystats|2|5|+1.bf7167dcdb05aX-003
 mat|summarystats|2|6|+1.2819626a2232fX+001
 mat|summarystats|2|7|-1.e08e8a9d411f1X+001
 mat|summarystats|2|8|+1.65be55f86a85cX+002
-mat|summarystats|3|1|+1.1ba6ef877c6fbX+002
+mat|summarystats|3|1|+1.1ba6ef877c6f9X+002
 mat|summarystats|3|2|+1.1e6909c751ea2X+002
 mat|summarystats|3|3|+1.cdb2f89bb2109X+000
 mat|summarystats|3|4|+1.208d5fac8c70dX+001

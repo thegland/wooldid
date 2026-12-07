@@ -98,7 +98,10 @@ use "`ADMIN'", clear
 qui gen byte __tf = (year >= ttre) & ttre < .
 qui count if __tf == 1
 local subrows = r(N)
-qui gegen long __cell = group(cohid year) if __tf == 1
+* official egen (no gtools); its internal sort's draw on the sort RNG is put back
+local srs `c(sortrngstate)'
+qui egen long __cell = group(cohid year) if __tf == 1
+set sortrngstate `srs'
 qui su __cell, meanonly
 local subcells = r(max)
 local ratio = `subrows'/`subcells'
@@ -827,11 +830,13 @@ local DC  "`REPO'/test/data/dta_cont.dta"
 use "`CCD'", clear
 qui count
 local ctrows = r(N)
-qui gegen long __ccell = group(cohort t)
+local srs `c(sortrngstate)'
+qui egen long __ccell = group(cohort t)
 qui su __ccell, meanonly
 local ctcells = r(max)
 local ctratio = `ctrows'/`ctcells'
-qui gegen double __dsd = sd(dose_vary), by(cohort t)
+qui egen double __dsd = sd(dose_vary), by(cohort t)
+set sortrngstate `srs'
 qui su __dsd, meanonly
 local ctdsd = r(min)
 di "F11_0_rows=" `ctrows' " cells=" `ctcells' " rows_per_cell=" %6.2f `ctratio' " min_within_cell_dose_sd=" `ctdsd'
@@ -1621,7 +1626,9 @@ matrix VF15a = e(V)
 matrix MF15a = e(wdidmainresults)
 local fc15a = e(wdid_fcol)
 local nc15a = e(wdid_fcncell)
-qui gegen long __f15it = group(cohreg year)
+local srs `c(sortrngstate)'
+qui egen long __f15it = group(cohreg year)
+set sortrngstate `srs'
 qui sum __f15it
 local np15a = r(max)
 use "`ADMIN'", clear

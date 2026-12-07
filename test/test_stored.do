@@ -390,9 +390,12 @@ else dis as result "S13 PASS: e(wdid_replayv)=`s13v', the store replays (rc 0), 
 * The block splice puts a Mata call on the mainline ANALYTIC path, so without the
 * guard this exact call dies r(3499) instead of estimating. The contract: the run completes
 * and lands on an e(V) with no blocks, rather than a half-spliced one or an error.
+* The leg drops wooldid's own kernels (every one is named wooldid_*()), which is what a
+* `clear mata' does to them here, rather than typing `clear mata': a gtools-free build also
+* defines Mata helpers in the ado that it cannot run without, and those must survive.
 * KEEP THIS LAST: it clears wooldid's Mata for everything after it.
 use `panel', clear
-clear mata
+mata: mata drop wooldid_*()
 cap qui wooldid y unit t ttre, att cluster(unit) esprelength(2) espostlength(2)
 local s9rc = _rc
 local s9st = "`e(wdid_vcvstate)'"

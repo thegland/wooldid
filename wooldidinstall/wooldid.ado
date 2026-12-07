@@ -1,5 +1,5 @@
 
-*! version 1.4 2026-11-28  wooldid
+*! version 1.4.1 2026-12-07  wooldid
 * Author: Thomas Hegland, Agency for Healthcare Research and Quality
 * Contact: thomas.hegland@ahrq.hhs.gov, @thomas_hegland (twitter), thomashegland.com
 * This code file is the work of the author. The code comes with no endorsement, guarantee, or warranty
@@ -792,7 +792,7 @@ syntax [varlist(numeric default=none)] [if/] [aw fw pw / ] , [att att_it att_iti
 * Execute update before running main program
   if "`update'" == "update" {
     net install wooldid, from(https://raw.githubusercontent.com/thegland/wooldid/main/wooldidinstall/) replace
-    dis as text "{p 0 4 2}Update complete; please restart stata or use 'discard' command to load the updated version of wooldid. Other dependencies (reghdfe, ftools, gtools, ppmlhdfe (optional)) must be updated manually if necessary.{p_end}"
+    dis as text "{p 0 4 2}Update complete; please restart stata or use 'discard' command to load the updated version of wooldid. Other dependencies (reghdfe, ftools, ppmlhdfe (optional)) must be updated manually if necessary.{p_end}"
     exit
   }
 
@@ -974,7 +974,7 @@ syntax [varlist(numeric default=none)] [if/] [aw fw pw / ] , [att att_it att_iti
   * estimability constraints where appropriate.
   * We do this differently depending on if we are using a fixed or an pooled reference period.
 
-  gstats sum `t' if `ifstatement', meanonly
+  wdx_gstats sum `t' if `ifstatement', meanonly
   local maxyearobserved = r(max)
   local minyearobserved = r(min)
   tempvar ttre
@@ -1002,13 +1002,13 @@ syntax [varlist(numeric default=none)] [if/] [aw fw pw / ] , [att att_it att_iti
   * the observed run still performs the full check with its full message.
   if "`safetyinput'" != "off" & "`wdrepmode'" != "1" {
     tempvar f13ttremin f13ttremax
-    qui gegen double `f13ttremin' = min(cond(`ttre' >= ., -8.9884656743115785e+307, `ttre')) if `ifstatement', by(`i')
-    qui gegen double `f13ttremax' = max(cond(`ttre' >= ., -8.9884656743115785e+307, `ttre')) if `ifstatement', by(`i')
+    qui wdx_gegen double `f13ttremin' = min(cond(`ttre' >= ., -8.9884656743115785e+307, `ttre')) if `ifstatement', by(`i')
+    qui wdx_gegen double `f13ttremax' = max(cond(`ttre' >= ., -8.9884656743115785e+307, `ttre')) if `ifstatement', by(`i')
     cap assert `f13ttremin' == `f13ttremax' if `ifstatement'
     if _rc != 0 {
       tempvar f13badi
       qui gen double `f13badi' = `i' if `f13ttremin' != `f13ttremax' & `ifstatement'
-      qui gstats sum `f13badi', meanonly
+      qui wdx_gstats sum `f13badi', meanonly
       local f13badid = strtrim(string(r(min), "%18.0g"))
       dis as error "{p 0 4 2}Error: the treatment onset variable `ttre_asgiven' is not constant within `i' (e.g., see `i' level: `f13badid'). To ignore this error, specify safety(off).{p_end}"
       exit 459
@@ -1058,7 +1058,7 @@ syntax [varlist(numeric default=none)] [if/] [aw fw pw / ] , [att att_it att_iti
       tempvar controlcheck
       tempvar controlcheck2
       qui gen `controlcheck' = `ttre' ==. & `ifstatement'
-      qui gegen `controlcheck2' = max(`controlcheck') if `ifstatement' , by(`t')
+      qui wdx_gegen `controlcheck2' = max(`controlcheck') if `ifstatement' , by(`t')
       qui replace `ifvar'  = 0 if `controlcheck2' == 0
       if "`safety'" != "off"  {
         cap assert `controlcheck2' != 0
@@ -1081,7 +1081,7 @@ syntax [varlist(numeric default=none)] [if/] [aw fw pw / ] , [att att_it att_iti
     tempvar refperiodobserved_temp
     tempvar refperiodobserved
     qui gen `refperiodobserved_temp' = `_t' == `refperiod' if `ifstatement' & `ttre' != .
-    qui gegen `refperiodobserved' = max(`refperiodobserved_temp') if `ifstatement' & `ttre' != ., by(`i')
+    qui wdx_gegen `refperiodobserved' = max(`refperiodobserved_temp') if `ifstatement' & `ttre' != ., by(`i')
     qui drop `refperiodobserved_temp'
     qui replace `ifvar' = 0 if `refperiodobserved' == 0  & `ttre' != .
     * update _t and ttre
@@ -1094,7 +1094,7 @@ syntax [varlist(numeric default=none)] [if/] [aw fw pw / ] , [att att_it att_iti
       tempvar ttrefperiodobserved_temp
       tempvar ttrefperiodobserved
       qui gen `ttrefperiodobserved_temp' = `_t' == `refperiod' -1 if `ifstatement' & `ttre' != .
-      qui gegen `ttrefperiodobserved' = max(`ttrefperiodobserved_temp') if `ifstatement' & `ttre' != ., by(`i')
+      qui wdx_gegen `ttrefperiodobserved' = max(`ttrefperiodobserved_temp') if `ifstatement' & `ttre' != ., by(`i')
       qui drop `ttrefperiodobserved_temp'
       qui replace `ifvar' = 0 if `ttrefperiodobserved' == 0  & `ttre' != .
     }
@@ -1103,7 +1103,7 @@ syntax [varlist(numeric default=none)] [if/] [aw fw pw / ] , [att att_it att_iti
     qui replace `ttre'  = . if `ifvar' == 0
 
     * grab information about range of _t
-    qui gstats sum `_t' if `ifstatement', meanonly
+    qui wdx_gstats sum `_t' if `ifstatement', meanonly
     * abs() here and `max(0, -r(min))' in wooldid_reltime's pooled twin are deliberately
     * different. this form is safe only under esfixedbaseperiod: the reference-period
     * screen above zeroes ifvar for every unit that does not observe _t == esrelativeto,
@@ -1130,7 +1130,7 @@ syntax [varlist(numeric default=none)] [if/] [aw fw pw / ] , [att att_it att_iti
 
     * check that there is a real sample in that someone, somewhere, has a pre-period and a post period
     if "`safety'" != "off"   {
-      qui  gstats sum `_t'  if `ifstatement' & `ttre' != ., meanonly
+      qui  wdx_gstats sum `_t'  if `ifstatement' & `ttre' != ., meanonly
       local failure 0
       cap assert r(N) != 0
       if _rc != 0 local failure 1
@@ -1278,7 +1278,7 @@ syntax [varlist(numeric default=none)] [if/] [aw fw pw / ] , [att att_it att_iti
         * base type needs to be handled special b/c we code this variable with a loop through the grabbed list of percentiles
         * for the others, we just use a percentile generator to create them under the specified conditions
         if "`latticetype'" == "baseTreatedPost" | "`latticetype'" == "baseTreated" | "`latticetype'" == "baseTreatedPre" | "`latticetype'" == "baseTreatedRef" {
-          gquantiles `contreat' `latticeweightinserter' if `ifstatement' `xtileif', _pctile   nquantiles(`latticenum')
+          wdx_gquantiles `contreat' `latticeweightinserter' if `ifstatement' `xtileif', _pctile   nquantiles(`latticenum')
           gen `latticevar' = 1
           forval latticecase = 2(1)`latticenum'{
             local percentiletograb = `latticecase'-1
@@ -1286,8 +1286,8 @@ syntax [varlist(numeric default=none)] [if/] [aw fw pw / ] , [att att_it att_iti
           }
         }
         else {
-          if "`latticetype'" != "all" qui gquantiles `latticevar' = `contreat' `latticeweightinserter' if `ifstatement' , xtile nquantiles(`latticenum') by(`byable')
-          if "`latticetype'" == "all"  qui gquantiles `latticevar' = `contreat' `latticeweightinserter' if `ifstatement' ,   nquantiles(`latticenum') xtile
+          if "`latticetype'" != "all" qui wdx_gquantiles `latticevar' = `contreat' `latticeweightinserter' if `ifstatement' , xtile nquantiles(`latticenum') by(`byable')
+          if "`latticetype'" == "all"  qui wdx_gquantiles `latticevar' = `contreat' `latticeweightinserter' if `ifstatement' ,   nquantiles(`latticenum') xtile
         }
         qui replace `latticevar' = 0 if `latticevar' == . & `ifstatement'
         * null lattice points are sent to 0
@@ -1395,7 +1395,7 @@ syntax [varlist(numeric default=none)] [if/] [aw fw pw / ] , [att att_it att_iti
   * factor/absorb/grouping and must stay raw
   if "`timetrends'" == "timetrends" {
     tempvar tcen
-    qui gstats sum `t' if `ifstatement', meanonly
+    qui wdx_gstats sum `t' if `ifstatement', meanonly
     qui gen double `tcen' = `t' - r(mean)
     local trendinjector i.`i'##c.`tcen'
   }
@@ -1658,11 +1658,11 @@ syntax [varlist(numeric default=none)] [if/] [aw fw pw / ] , [att att_it att_iti
   * leaves nothing undefined downstream.
   if "`safetyinput'" != "off" & "`wdrepmode'" != "1" {
     tempvar si8tag
-    qui gegen byte `si8tag' = tag(`i') if `ifstatement'
+    qui wdx_gegen byte `si8tag' = tag(`i') if `ifstatement'
     qui count if `si8tag' == 1
     local si8ilev = r(N)
     cap drop `si8tag'
-    qui gegen byte `si8tag' = tag(`_i' `_t') if `ifstatement' & `_i' != 0
+    qui wdx_gegen byte `si8tag' = tag(`_i' `_t') if `ifstatement' & `_i' != 0
     qui count if `si8tag' == 1
     local si8cells = r(N)
     cap drop `si8tag'
@@ -1739,16 +1739,14 @@ syntax [varlist(numeric default=none)] [if/] [aw fw pw / ] , [att att_it att_iti
   * (migration, a crosswalk revision, a firm changing owner) straddles without meaningfully
   * damaging the inference - se ratio 0.968 against the geometry the screen permits - and still
   * trips it. The screen runs under every safety() setting, so that case is refused too.
-  * Cost, on the shipping form at 500 i-levels x 50 clusters: 0.100 s at 200k rows, 0.131 s at
-  * 1M, 0.785 s at 5M - two gtools tag passes over the treated rows only, and only under
-  * impvalues.
+  * Cost: two wdx_gegen tag passes over the treated rows only, and only under impvalues.
   if "`impvalues'" != "" & "`cluster'" != "" {
     tempvar imvtag
-    qui gegen byte `imvtag' = tag(`i') if `ifstatement' & `targetflag' == 1
+    qui wdx_gegen byte `imvtag' = tag(`i') if `ifstatement' & `targetflag' == 1
     qui count if `imvtag' == 1
     local imvni = r(N)
     cap drop `imvtag'
-    qui gegen byte `imvtag' = tag(`i' `cluster') if `ifstatement' & `targetflag' == 1
+    qui wdx_gegen byte `imvtag' = tag(`i' `cluster') if `ifstatement' & `targetflag' == 1
     qui count if `imvtag' == 1
     local imvnic = r(N)
     cap drop `imvtag'
@@ -1779,11 +1777,11 @@ syntax [varlist(numeric default=none)] [if/] [aw fw pw / ] , [att att_it att_iti
       cap confirm variable `jtcv'
       if _rc != 0 continue
       tempvar jtt
-      qui gegen byte `jtt' = tag(`i') if `ifstatement' & `targetflag' == 1
+      qui wdx_gegen byte `jtt' = tag(`i') if `ifstatement' & `targetflag' == 1
       qui count if `jtt' == 1
       local jtni = r(N)
       cap drop `jtt'
-      qui gegen byte `jtt' = tag(`i' `jtcv') if `ifstatement' & `targetflag' == 1
+      qui wdx_gegen byte `jtt' = tag(`i' `jtcv') if `ifstatement' & `targetflag' == 1
       qui count if `jtt' == 1
       local jtnic = r(N)
       cap drop `jtt'
@@ -1993,7 +1991,7 @@ syntax [varlist(numeric default=none)] [if/] [aw fw pw / ] , [att att_it att_iti
 
   * this variable helps count the number of i-t cells that exist in various subsets - useful for att_itime weights
   if "`att_itime'" == "att_itime" {
-    qui gegen `tag' = tag(`i' `t') if  `esamp' == 1
+    qui wdx_gegen `tag' = tag(`i' `t') if  `esamp' == 1
     qui replace `tag' = 0 if `tag' == .
   }
 
@@ -2003,9 +2001,9 @@ syntax [varlist(numeric default=none)] [if/] [aw fw pw / ] , [att att_it att_iti
   * t per i is the total number of periods appearing for i in each posttreatment-defined period
   * in each case, we only make the input if needed for a weight type the user actually requested
   * that said, we always produce w_att_it whenever a non att weight is requested, since they are needed for the event horizon estimates and sometimes for histogram
-  if "`att_it'" == "att_it" | "`att_itime'" == "att_itime" | "`att_i'" == "att_i" qui gegen `w_per_it' = total(`esamp' * `w')  , by(`i' `t')
-  if "`att_i'" == "att_i"  qui gegen `w_per_i' = total(`w'*`esamp')      , by(`posttreatment' `i')
-  if "`att_itime'" == "att_itime" qui gegen `t_per_i' = total(`tag')    , by(`posttreatment' `i')
+  if "`att_it'" == "att_it" | "`att_itime'" == "att_itime" | "`att_i'" == "att_i" qui wdx_gegen `w_per_it' = total(`esamp' * `w')  , by(`i' `t')
+  if "`att_i'" == "att_i"  qui wdx_gegen `w_per_i' = total(`w'*`esamp')      , by(`posttreatment' `i')
+  if "`att_itime'" == "att_itime" qui wdx_gegen `t_per_i' = total(`tag')    , by(`posttreatment' `i')
 
   * att requires no special weights - it gets to stay as the given weight (w)
   * dividing w by w_per_it weights all i-t cells equally, but still lets w be influential within i-t cells (att_it)
@@ -2143,12 +2141,12 @@ syntax [varlist(numeric default=none)] [if/] [aw fw pw / ] , [att att_it att_iti
   if "`iteffects'" != "" {
     tempvar gtin gttag gtnob gtw1 gtw2 gtw3 gtw4
     qui gen byte `gtin' = e(sample) & `targetflag' == 1
-    qui gegen double `gtnob' = total(`gtin') if `gtin', by(`_i' `_t')
+    qui wdx_gegen double `gtnob' = total(`gtin') if `gtin', by(`_i' `_t')
     local gtj 0
     foreach gtwv in `w_att' `w_att_it' `w_att_i' `w_att_itime' {
       local ++gtj
       cap confirm variable `gtwv'
-      if _rc == 0 qui gegen double `gtw`gtj'' = total(`gtwv') if `gtin', by(`_i' `_t')
+      if _rc == 0 qui wdx_gegen double `gtw`gtj'' = total(`gtwv') if `gtin', by(`_i' `_t')
       else qui gen double `gtw`gtj'' = .
     }
     * cell-containment count (e(it_ncontained)) for the binary designs. a treated cell lying
@@ -2166,8 +2164,8 @@ syntax [varlist(numeric default=none)] [if/] [aw fw pw / ] , [att att_it att_iti
         foreach gtcv of local gtcclus {
           cap drop `gtccl'
           cap drop `gtcct'
-          qui gegen double `gtccl' = nunique(`gtcv') if `gtin', by(`_i' `_t')
-          qui gegen byte `gtcct' = tag(`_i' `_t') if `gtin' & `gtccl' == 1
+          qui wdx_gegen double `gtccl' = nunique(`gtcv') if `gtin', by(`_i' `_t')
+          qui wdx_gegen byte `gtcct' = tag(`_i' `_t') if `gtin' & `gtccl' == 1
           qui count if `gtcct' == 1
           if r(N) > `gtcontain' local gtcontain = r(N)
         }
@@ -2178,13 +2176,13 @@ syntax [varlist(numeric default=none)] [if/] [aw fw pw / ] , [att att_it att_iti
       * a one-row cell
       else {
         tempvar gtcct2
-        qui gegen byte `gtcct2' = tag(`_i' `_t') if `gtin' & `gtnob' <= 1
+        qui wdx_gegen byte `gtcct2' = tag(`_i' `_t') if `gtin' & `gtnob' <= 1
         qui count if `gtcct2' == 1
         local gtcontain = r(N)
         cap drop `gtcct2'
       }
     }
-    qui gegen byte `gttag' = tag(`_i' `_t') if `gtin'
+    qui wdx_gegen byte `gttag' = tag(`_i' `_t') if `gtin'
     tempname gtraw gtsed gtm
     cap mkmat `_i' `_t' `ttre' `t' `gtnob' `gtw1' `gtw2' `gtw3' `gtw4' if `gttag' == 1, matrix(`gtraw')
     if _rc == 0 {
@@ -2441,7 +2439,7 @@ syntax [varlist(numeric default=none)] [if/] [aw fw pw / ] , [att att_it att_iti
       frame create `ibmuframe'
       frame change `ibmuframe'
       qui svmat double `ibmucoefs'
-      qui gstats sum `ibmucoefs'1, meanonly
+      qui wdx_gstats sum `ibmucoefs'1, meanonly
       local b = r(mean)
       qui ttest `ibmucoefs'1 == 0
       local se = r(se)
@@ -2497,7 +2495,7 @@ syntax [varlist(numeric default=none)] [if/] [aw fw pw / ] , [att att_it att_iti
         frame create `ibmuframe'
         frame change `ibmuframe'
         qui svmat double `ibmucoefs'
-        qui gstats sum `ibmucoefs'1, meanonly
+        qui wdx_gstats sum `ibmucoefs'1, meanonly
         local b = r(mean)
         qui ttest `ibmucoefs'1 == 0
         local se = r(se)
@@ -2586,7 +2584,7 @@ syntax [varlist(numeric default=none)] [if/] [aw fw pw / ] , [att att_it att_iti
             frame create `ibmuframe'
             frame change `ibmuframe'
             qui svmat double `ibmucoefs'
-            qui gstats sum `ibmucoefs'1, meanonly
+            qui wdx_gstats sum `ibmucoefs'1, meanonly
             local b = r(mean)
             qui ttest `ibmucoefs'1 == 0
             local se = r(se)
@@ -2671,7 +2669,7 @@ syntax [varlist(numeric default=none)] [if/] [aw fw pw / ] , [att att_it att_iti
         frame create `ibmuframe'
         frame change `ibmuframe'
         qui svmat double `ibmucoefs'
-        qui gstats sum `ibmucoefs'1, meanonly
+        qui wdx_gstats sum `ibmucoefs'1, meanonly
         local b = r(mean)
         qui ttest `ibmucoefs'1 == 0
         local se = r(se)
@@ -2726,7 +2724,7 @@ syntax [varlist(numeric default=none)] [if/] [aw fw pw / ] , [att att_it att_iti
           frame create `ibmuframe'
           frame change `ibmuframe'
           qui svmat double `ibmucoefs'
-          qui gstats sum `ibmucoefs'1, meanonly
+          qui wdx_gstats sum `ibmucoefs'1, meanonly
           local b = r(mean)
           qui ttest `ibmucoefs'1 == 0
           local se = r(se)
@@ -3046,7 +3044,7 @@ syntax [varlist(numeric default=none)] [if/] [aw fw pw / ] , [att att_it att_iti
               frame create `ibmuframe'
               frame change `ibmuframe'
               qui svmat double `ibmucoefs'
-              qui gstats sum `ibmucoefs'1, meanonly
+              qui wdx_gstats sum `ibmucoefs'1, meanonly
               local b = r(mean)
               qui ttest `ibmucoefs'1 == 0
               local se = r(se)
@@ -3143,13 +3141,13 @@ syntax [varlist(numeric default=none)] [if/] [aw fw pw / ] , [att att_it att_iti
           * domain = the subpop of the level call that produces the collapsed stripe (the pwcompare
           * twin adds & `ttre' != ., a subset, so this list is a superset of what either call can
           * realize and the rescue errs toward NOT firing). computed over the data rather than
-          * e(sample) for the same reason. glevelsof is rclass: this site is chosen because the
+          * e(sample) for the same reason. wdx_glevelsof overwrites r(): this site is chosen because the
           * posttreatment r() above has already been read into ___`item'_s (or deferred to a later
           * pass that re-issues its own margins), and nothing between here and the pre-period
           * margins call reads r()
           if "`sgprelistdone'" == "" {
             local sgprelist
-            cap qui glevelsof(`subgroups') if `ifstatement' & `targetflag'==1 & `t' < `ttre' & `_t' != 0 , clean local(sgprelist)
+            cap qui wdx_glevelsof(`subgroups') if `ifstatement' & `targetflag'==1 & `t' < `ttre' & `_t' != 0 , clean local(sgprelist)
             if _rc != 0 local sgprelist
             local sgprelistdone 1
           }
@@ -3163,7 +3161,7 @@ syntax [varlist(numeric default=none)] [if/] [aw fw pw / ] , [att att_it att_iti
             else {
               * screened like the posttreatment twin above. `levels' additionally keeps the
               * contrast test off a pre-period subpopulation that can realize more than one
-              * subgroup even where `sglist' (glevelsof on t >= ttre) holds one word - an
+              * subgroup even where `sglist' (wdx_glevelsof on t >= ttre) holds one word - an
               * unbalanced panel whose pre-period units have no post rows - and nothing
               * contrasts these level rows either way.
               qui margins [`weight'=`w_`item''] , dydx(`targetflag') subpop(if `ifstatement' & `targetflag'==1 & `t' < `ttre' & `_t' != 0) noestimcheck over(`subgroups') `poismarginstext' `marginsdof' `fcnoes'
@@ -3475,7 +3473,8 @@ syntax [varlist(numeric default=none)] [if/] [aw fw pw / ] , [att att_it att_iti
                 * filtered on that call's omission markers, and margins flags the dose slope independently of
                 * the level effect, so the two column sets can differ - concatenating them is a conformability
                 * error r(503) wherever an omission drop hits one and not the other. r() is consumed here,
-                * before wooldid_sglbl (whose glevelsof fallback is rclass) scans, labels and filters the call
+                * before wooldid_sglbl (whose wdx_glevelsof fallback overwrites r()) scans, labels and
+                * filters the call
                 tempname namegetC relyrcolumn_Cs`sgcase'
                 matrix `namegetC' = r(table)[1, 1..`=colsof(r(b))']
                 local namesC: colnames `namegetC'
@@ -3527,7 +3526,7 @@ syntax [varlist(numeric default=none)] [if/] [aw fw pw / ] , [att att_it att_iti
                 * so the fast run's column set becomes the full run's and everything downstream -
                 * the two cautions, the positional table slice, the event-study b/V slice - behaves as it
                 * does in the full run. This must sit after the last r() read above: the liveness
-                * pass runs gegen and summarize, which clobber r().
+                * pass runs wdx_gegen and summarize, which clobber r().
                 if "`marginsdof'" == "nose" & "`sg1done`horizitem''" == "" {
                   local sg1done`horizitem' 1
                   local sg1dead`horizitem'
@@ -3565,7 +3564,7 @@ syntax [varlist(numeric default=none)] [if/] [aw fw pw / ] , [att att_it att_iti
                   qui gen byte `sg1tu' = (`ifstatement' & `targetflag'==1 & `_t' >= `horizonstarter' & `_t' <= `horizonend')
                   qui gen byte `sg1lv' = 0
                   mata: wooldid_sg1live("`sg1L'", "`_i'", "`_t'", "`w_`horizitem''", "`sg1tu'", "`sg1lv'")
-                  qui gegen byte `sg1mx' = max(`sg1lv') if `sg1tu', by(`subgroups' `_t')
+                  qui wdx_gegen byte `sg1mx' = max(`sg1lv') if `sg1tu', by(`subgroups' `_t')
                   foreach sg1s of local sglist {
                     forval sg1tt = `horizonstarter'/`horizonend' {
                       qui summ `sg1mx' if `sg1tu' & `subgroups' == `sg1s' & `_t' == `sg1tt', meanonly
@@ -4052,7 +4051,7 @@ syntax [varlist(numeric default=none)] [if/] [aw fw pw / ] , [att att_it att_iti
   * identities are not stored. moving columns do not by themselves establish composition bias.
   * this block runs NO margins call and NO e-class command, so the active e() is untouched and no
   * est restore is needed. it DOES clear r(); nothing between here and the ereturn post consumes
-  * r(). gtools by() is hash-based: the user's sort order is not disturbed.
+  * r(). wdx_gegen groups in Mata (ftools' factor()): the user's sort order is not disturbed.
   local f8keys
   * skipped inside replication calls: this block only fills e(escomp*), which the
   * bootstrap and randomization-inference engines never read (they consume coefficients), so it is
@@ -4060,29 +4059,29 @@ syntax [varlist(numeric default=none)] [if/] [aw fw pw / ] , [att att_it att_iti
   if `espre' + `espl' > 0 & "`wdrepmode'" != "1" {
     tempvar f8wa f8wpit f8wit
     qui gen double `f8wa' = `w'
-    qui gegen double `f8wpit' = total(`esamp' * `w'), by(`i' `t')
+    qui wdx_gegen double `f8wpit' = total(`esamp' * `w'), by(`i' `t')
     qui gen double `f8wit' = `f8wa'/`f8wpit'
     qui replace `f8wit' = 0 if `f8wit' == .
     local f8cluster
     if "`cluster'" != "" & wordcount("`cluster'") == 1 local f8cluster `cluster'
     tempvar f8in f8tagc f8tagi f8tagcl f8tagt f8nc f8nu f8ncl f8n f8w f8wi
     qui gen byte `f8in' = (`esamp' == 1 & `targetflag' == 1 & `_t' >= `horizonstarter' & `_t' <= `horizonend')
-    qui gegen byte   `f8tagc'  = tag(`_t' `ttre') if `f8in'
-    qui gegen byte   `f8tagi'  = tag(`_t' `_i')   if `f8in'
-    qui gegen byte   `f8tagt'  = tag(`_t')        if `f8in'
-    qui gegen long   `f8nc'    = total(`f8tagc') if `f8in', by(`_t')
-    qui gegen long   `f8nu'    = total(`f8tagi') if `f8in', by(`_t')
+    qui wdx_gegen byte   `f8tagc'  = tag(`_t' `ttre') if `f8in'
+    qui wdx_gegen byte   `f8tagi'  = tag(`_t' `_i')   if `f8in'
+    qui wdx_gegen byte   `f8tagt'  = tag(`_t')        if `f8in'
+    qui wdx_gegen long   `f8nc'    = total(`f8tagc') if `f8in', by(`_t')
+    qui wdx_gegen long   `f8nu'    = total(`f8tagi') if `f8in', by(`_t')
     if "`f8cluster'" != "" {
-      qui gegen byte `f8tagcl' = tag(`_t' `f8cluster') if `f8in'
-      qui gegen long `f8ncl'   = total(`f8tagcl') if `f8in', by(`_t')
+      qui wdx_gegen byte `f8tagcl' = tag(`_t' `f8cluster') if `f8in'
+      qui wdx_gegen long `f8ncl'   = total(`f8tagcl') if `f8in', by(`_t')
     }
     else {
       qui gen byte `f8tagcl' = .
       qui gen double `f8ncl' = .
     }
-    qui gegen long   `f8n'     = count(1)       if `f8in', by(`_t')
-    qui gegen double `f8w'     = total(`f8wa')  if `f8in', by(`_t')
-    qui gegen double `f8wi'    = total(`f8wit') if `f8in', by(`_t')
+    qui wdx_gegen long   `f8n'     = count(1)       if `f8in', by(`_t')
+    qui wdx_gegen double `f8w'     = total(`f8wa')  if `f8in', by(`_t')
+    qui wdx_gegen double `f8wi'    = total(`f8wit') if `f8in', by(`_t')
     tempname f8raw
     cap mkmat `_t' `f8nc' `f8nu' `f8ncl' `f8n' `f8w' `f8wi' if `f8tagt' == 1, matrix(`f8raw')
     local f8rawrc = _rc
@@ -4129,8 +4128,8 @@ syntax [varlist(numeric default=none)] [if/] [aw fw pw / ] , [att att_it att_iti
       tempvar f8refc f8refu
       qui count if `esamp' == 1 & `_t' == 0 & `ttre' != .
       local f8refN = r(N)
-      qui gegen byte `f8refc' = tag(`ttre') if `esamp' == 1 & `_t' == 0 & `ttre' != .
-      qui gegen byte `f8refu' = tag(`i')    if `esamp' == 1 & `_t' == 0 & `ttre' != .
+      qui wdx_gegen byte `f8refc' = tag(`ttre') if `esamp' == 1 & `_t' == 0 & `ttre' != .
+      qui wdx_gegen byte `f8refu' = tag(`i')    if `esamp' == 1 & `_t' == 0 & `ttre' != .
       qui count if `f8refc' == 1
       local f8refncoh = r(N)
       qui count if `f8refu' == 1
@@ -4149,22 +4148,22 @@ syntax [varlist(numeric default=none)] [if/] [aw fw pw / ] , [att att_it att_iti
     if "`subgroups'" != "" {
       tempvar f8sin f8stagc f8stagi f8stagcl f8stagt f8snc f8snu f8sncl f8sn f8sw f8swi
       qui gen byte `f8sin' = (`esamp' == 1 & `targetflag' == 1 & `_t' >= `horizonstarter' & `_t' <= `horizonend' & `subgroups' < .)
-      qui gegen byte   `f8stagc'  = tag(`_t' `subgroups' `ttre') if `f8sin'
-      qui gegen byte   `f8stagi'  = tag(`_t' `subgroups' `_i')   if `f8sin'
-      qui gegen byte   `f8stagt'  = tag(`_t' `subgroups')        if `f8sin'
-      qui gegen long   `f8snc'    = total(`f8stagc') if `f8sin', by(`_t' `subgroups')
-      qui gegen long   `f8snu'    = total(`f8stagi') if `f8sin', by(`_t' `subgroups')
+      qui wdx_gegen byte   `f8stagc'  = tag(`_t' `subgroups' `ttre') if `f8sin'
+      qui wdx_gegen byte   `f8stagi'  = tag(`_t' `subgroups' `_i')   if `f8sin'
+      qui wdx_gegen byte   `f8stagt'  = tag(`_t' `subgroups')        if `f8sin'
+      qui wdx_gegen long   `f8snc'    = total(`f8stagc') if `f8sin', by(`_t' `subgroups')
+      qui wdx_gegen long   `f8snu'    = total(`f8stagi') if `f8sin', by(`_t' `subgroups')
       if "`f8cluster'" != "" {
-        qui gegen byte `f8stagcl' = tag(`_t' `subgroups' `f8cluster') if `f8sin'
-        qui gegen long `f8sncl'   = total(`f8stagcl') if `f8sin', by(`_t' `subgroups')
+        qui wdx_gegen byte `f8stagcl' = tag(`_t' `subgroups' `f8cluster') if `f8sin'
+        qui wdx_gegen long `f8sncl'   = total(`f8stagcl') if `f8sin', by(`_t' `subgroups')
       }
       else {
         qui gen byte `f8stagcl' = .
         qui gen double `f8sncl' = .
       }
-      qui gegen long   `f8sn'     = count(1)        if `f8sin', by(`_t' `subgroups')
-      qui gegen double `f8sw'     = total(`f8wa')   if `f8sin', by(`_t' `subgroups')
-      qui gegen double `f8swi'    = total(`f8wit')  if `f8sin', by(`_t' `subgroups')
+      qui wdx_gegen long   `f8sn'     = count(1)        if `f8sin', by(`_t' `subgroups')
+      qui wdx_gegen double `f8sw'     = total(`f8wa')   if `f8sin', by(`_t' `subgroups')
+      qui wdx_gegen double `f8swi'    = total(`f8wit')  if `f8sin', by(`_t' `subgroups')
       tempname f8sraw
       cap mkmat `_t' `subgroups' `f8snc' `f8snu' `f8sncl' `f8sn' `f8sw' `f8swi' if `f8stagt' == 1, matrix(`f8sraw')
       local f8srawrc = _rc
@@ -4776,11 +4775,11 @@ syntax [varlist(numeric default=none)] [if/] [aw fw pw / ] , [att att_it att_iti
   * run and in a replication alike (impvalues and randinf() require cluster())
   local robust
   if "`cluster'" == "" local robust robust
-* Verify that the packages wooldid requires (reghdfe, ftools, gtools) are installed before doing anything else
+* Verify that the packages wooldid requires (reghdfe, ftools) are installed before doing anything else
 * ppmlhdfe is deliberately not checked here: it is only required for poisson estimation and remains optional
   local missingpackages
   if "`wdvrep'" == "" {
-    foreach requiredpackage in reghdfe ftools gtools {
+    foreach requiredpackage in reghdfe ftools {
       cap which `requiredpackage'
       if _rc != 0 {
         dis as error "{p 0 4 2}Error: wooldid requires the package `requiredpackage', which does not appear to be installed.{p_end}"
@@ -4893,8 +4892,8 @@ syntax [varlist(numeric default=none)] [if/] [aw fw pw / ] , [att att_it att_iti
     local latticenum = word("`lattice'",2)
     * validate by VALUE, not spelling: every downstream quantile engine accepts
     * integer-valued spellings like 02, +2, 2.0, and 1e2, so a confirm-integer-number
-    * spelling check would reject inputs that work; conversely gquantiles silently
-    * remaps nquantiles <= 0 to its default (and forval builds a degenerate no-op
+    * spelling check would reject inputs that work; conversely wdx_gquantiles exits
+    * with a bare r(198) on nquantiles < 2 (and forval builds a degenerate no-op
     * lattice), so 0/negatives must be caught here by value. missing-evaluating
     * tokens fail confirm number or the mod() test (mod(., 1) != 0 is true)
     cap confirm number `latticenum'
@@ -5555,16 +5554,16 @@ prog def wooldid_dosecells
 version 16.0
   syntax , ct(string) ui(string) ut(string) tf(string) tv(string) ttrev(string) ifv(string) [si(string) rm(string) cc(string)]
   local wdnz = ("`cc'" != "untreatedZero")
-  if !`wdnz' local wdsrs = c(sortrngstate)
+  if !`wdnz' local wdsrs `c(sortrngstate)'
   tempvar dmin dmax
-  qui gegen double `dmin' = min(`ct') if `ifv' == 1 & `tf' == 1, by(`ui' `ut')
-  qui gegen double `dmax' = max(`ct') if `ifv' == 1 & `tf' == 1, by(`ui' `ut')
+  qui wdx_gegen double `dmin' = min(`ct') if `ifv' == 1 & `tf' == 1, by(`ui' `ut')
+  qui wdx_gegen double `dmax' = max(`ct') if `ifv' == 1 & `tf' == 1, by(`ui' `ut')
   * a cell after onset whose dose is zero throughout
   local wdz (`dmin' == 0 & `dmax' == 0 & `tv' >= `ttrev')
   if !`wdnz' {
     qui count if `wdz'
     if r(N) == 0 {
-      set sortrngstate `wdsrs'
+      if "`wdsrs'" != "" set sortrngstate `wdsrs'
       exit
     }
     if "`rm'" == "" & "`si'" != "off" {
@@ -5580,7 +5579,7 @@ version 16.0
   local wdctlpre = r(N) > 0
   tempvar cdrop ctag
   qui gen byte `cdrop' = (`dmin' == `dmax' & `dmin' != 0 & `dmin' < . & `wdnz' & (`tv' >= `ttrev' | `wdctlpre')) | `wdz'
-  qui gegen byte `ctag' = tag(`ui' `ut') if `cdrop' == 1
+  qui wdx_gegen byte `ctag' = tag(`ui' `ut') if `cdrop' == 1
   qui count if `ctag' == 1
   local wdctn = r(N)
   if `wdctn' == 0 exit
@@ -5633,21 +5632,21 @@ cap prog drop wooldid_dosepieces
 prog def wooldid_dosepieces
 version 16.0
   syntax , lat(varname) ct(varname) ui(varname) ut(varname) tf(varname) ifv(varname) [cc(string) cp(integer 1)]
-  local wdsrs = c(sortrngstate)
+  local wdsrs `c(sortrngstate)'
   tempvar plo phi clo chi fl
-  qui gegen double `plo' = min(`ct') if `ifv' == 1 & `tf' == 1, by(`ui' `ut' `lat')
-  qui gegen double `phi' = max(`ct') if `ifv' == 1 & `tf' == 1, by(`ui' `ut' `lat')
-  qui gegen double `clo' = min(`ct') if `ifv' == 1 & `tf' == 1, by(`ui' `ut')
-  qui gegen double `chi' = max(`ct') if `ifv' == 1 & `tf' == 1, by(`ui' `ut')
+  qui wdx_gegen double `plo' = min(`ct') if `ifv' == 1 & `tf' == 1, by(`ui' `ut' `lat')
+  qui wdx_gegen double `phi' = max(`ct') if `ifv' == 1 & `tf' == 1, by(`ui' `ut' `lat')
+  qui wdx_gegen double `clo' = min(`ct') if `ifv' == 1 & `tf' == 1, by(`ui' `ut')
+  qui wdx_gegen double `chi' = max(`ct') if `ifv' == 1 & `tf' == 1, by(`ui' `ut')
   qui gen byte `fl' = `plo' == `phi' & `plo' < . & (`clo' < `chi' | ("`cc'" == "untreatedZero" & `plo' != 0))
   if `cp' >= 2 {
     tempvar pv pn
-    qui gegen byte `pv' = tag(`ui' `ut' `lat' `ct') if `ifv' == 1 & `tf' == 1
-    qui gegen double `pn' = total(`pv') if `ifv' == 1 & `tf' == 1, by(`ui' `ut' `lat')
+    qui wdx_gegen byte `pv' = tag(`ui' `ut' `lat' `ct') if `ifv' == 1 & `tf' == 1
+    qui wdx_gegen double `pn' = total(`pv') if `ifv' == 1 & `tf' == 1, by(`ui' `ut' `lat')
     qui replace `fl' = 1 if `pn' >= 2 & `pn' <= `cp'
   }
   qui replace `ifv' = 0 if `fl' == 1
-  set sortrngstate `wdsrs'
+  if "`wdsrs'" != "" set sortrngstate `wdsrs'
 end
 
 * the integer gate and the i-positivity screen, called once by wooldid_worker right after the
@@ -5736,22 +5735,22 @@ version 16.0
     local wdra_by `clus' `ivar' `tvar' `ttrevar'
     local wdra_by : list uniq wdra_by
     tempvar an asd ss nc ntg
-    qui gegen double `an' = count(`ct') if `ifs', by(`wdra_by')
+    qui wdx_gegen double `an' = count(`ct') if `ifs', by(`wdra_by')
     qui count if `ifs' & `an' < 2
     if r(N) == 0 {
-      qui gegen double `asd' = sd(`ct') if `ifs', by(`wdra_by')
+      qui wdx_gegen double `asd' = sd(`ct') if `ifs', by(`wdra_by')
       qui gen double `ss' = (`an' - 1)*`asd'^2 if `ifs'
-      qui gstats sum `ss' if `ifs', meanonly
+      qui wdx_gstats sum `ss' if `ifs', meanonly
       tempname ssmin rng nmax
       scalar `ssmin' = r(min)
-      qui gstats sum `ct' if `ifs', meanonly
+      qui wdx_gstats sum `ct' if `ifs', meanonly
       scalar `rng' = r(max) - r(min)
       scalar `nmax' = r(N)
       if `phys' {
-        qui gegen double `nc' = count(`ct') if `ifs', by(`clus')
-        qui gstats sum `nc' if `ifs', meanonly
+        qui wdx_gegen double `nc' = count(`ct') if `ifs', by(`clus')
+        qui wdx_gstats sum `nc' if `ifs', meanonly
         local wdra_nmx = r(max)
-        qui gegen byte `ntg' = tag(`clus') if `ifs'
+        qui wdx_gegen byte `ntg' = tag(`clus') if `ifs'
         qui count if `ntg' == 1
         scalar `nmax' = r(N) * `wdra_nmx'
       }
@@ -5760,8 +5759,8 @@ version 16.0
   }
   if `wdra_ok' & "`onset'" != "" {
     tempvar omn omx
-    qui gegen double `omn' = min(cond(`ttrevar' >= ., -8.9884656743115785e+307, `ttrevar')) if `ifs', by(`ivar')
-    qui gegen double `omx' = max(cond(`ttrevar' >= ., -8.9884656743115785e+307, `ttrevar')) if `ifs', by(`ivar')
+    qui wdx_gegen double `omn' = min(cond(`ttrevar' >= ., -8.9884656743115785e+307, `ttrevar')) if `ifs', by(`ivar')
+    qui wdx_gegen double `omx' = max(cond(`ttrevar' >= ., -8.9884656743115785e+307, `ttrevar')) if `ifs', by(`ivar')
     qui count if `ifs' & `omn' != `omx'
     if r(N) > 0 local wdra_ok 0
   }
@@ -5885,7 +5884,7 @@ prog def wooldid_fcol, rclass
       }
       local cmv `cmv' `cm`ck'' `cw`ck''
     }
-    qui gcollapse (sum) `cmv', by(`key') merge replace
+    qui wdx_gcollapse (sum) `cmv', by(`key') merge replace
     local ck 0
     foreach cv of local contreat {
       local ++ck
@@ -5895,8 +5894,8 @@ prog def wooldid_fcol, rclass
   }
   * `replace' is required because each weight target is also its own source (the cell
   * sum is written back over the row-level weight in place)
-  if "`wv'" != "" qui gcollapse (sum) `wv' (min) `pick' = `ord', by(`key') merge replace
-  else            qui gcollapse (min) `pick' = `ord', by(`key') merge
+  if "`wv'" != "" qui wdx_gcollapse (sum) `wv' (min) `pick' = `ord', by(`key') merge replace
+  else            qui wdx_gcollapse (min) `pick' = `ord', by(`key') merge
   qui keep if `ord' == `pick'
   qui drop `ord' `pick'
   * deterministic row order: a tag-and-keep build returns panel order where a full
@@ -6139,7 +6138,7 @@ version 16.0
   * variable because this rule would fold .a into . The storage type is the timing variable's
   * own, so every onset the rule keeps is the same value, and prints the same, as before
   tempvar wdpons
-  qui gstats sum `tvar' if `insmp', meanonly
+  qui wdx_gstats sum `tvar' if `insmp', meanonly
   local wdpmaxt = r(max)
   local wdptyp : type `ttrevar'
   qui gen `wdptyp' `wdpons' = `ttrevar' if `insmp' & `ttrevar' <= `wdpmaxt' + `oostreatedcontrols'
@@ -6148,10 +6147,10 @@ version 16.0
   * level of the design onset - onset constant within cluster, and treated/never-treated rows
   * never mixed
   tempvar tmin tmax ntr nnv
-  qui gegen double `tmin' = min(`wdpons') if `insmp', by(`clus')
-  qui gegen double `tmax' = max(`wdpons') if `insmp', by(`clus')
-  qui gegen double `ntr' = total(!missing(`wdpons')) if `insmp', by(`clus')
-  qui gegen double `nnv' = total(missing(`wdpons')) if `insmp', by(`clus')
+  qui wdx_gegen double `tmin' = min(`wdpons') if `insmp', by(`clus')
+  qui wdx_gegen double `tmax' = max(`wdpons') if `insmp', by(`clus')
+  qui wdx_gegen double `ntr' = total(!missing(`wdpons')) if `insmp', by(`clus')
+  qui wdx_gegen double `nnv' = total(missing(`wdpons')) if `insmp', by(`clus')
   tempvar wdpmix
   qui gen byte `wdpmix' = `insmp' & ((`ntr' > 0 & `nnv' > 0) | (`ntr' > 0 & `tmin' != `tmax'))
   qui count if `wdpmix'
@@ -6195,9 +6194,9 @@ version 16.0
   if "`clus'" != "`ivar'" {
     * (2) the cluster variable nests i
     tempvar wdpcgr wdpcmn wdpcmx
-    qui gegen double `wdpcgr' = group(`clus') if `insmp' & !missing(`ivar')
-    qui gegen double `wdpcmn' = min(`wdpcgr') if `insmp' & !missing(`ivar'), by(`ivar')
-    qui gegen double `wdpcmx' = max(`wdpcgr') if `insmp' & !missing(`ivar'), by(`ivar')
+    qui wdx_gegen double `wdpcgr' = group(`clus') if `insmp' & !missing(`ivar')
+    qui wdx_gegen double `wdpcmn' = min(`wdpcgr') if `insmp' & !missing(`ivar'), by(`ivar')
+    qui wdx_gegen double `wdpcmx' = max(`wdpcgr') if `insmp' & !missing(`ivar'), by(`ivar')
     qui count if `insmp' & !missing(`ivar') & `wdpcmn' != `wdpcmx'
     if r(N) > 0 local wdpnest 0
     qui drop `wdpcgr' `wdpcmn' `wdpcmx'
@@ -6206,23 +6205,23 @@ version 16.0
     local wdpcerr 0
     tempvar wdpimn wdpimx wdpitr wdpinv
     * (a) i constant within each cluster
-    qui gegen double `wdpimn' = min(`ivar') if `insmp' & !missing(`ivar'), by(`clus')
-    qui gegen double `wdpimx' = max(`ivar') if `insmp' & !missing(`ivar'), by(`clus')
+    qui wdx_gegen double `wdpimn' = min(`ivar') if `insmp' & !missing(`ivar'), by(`clus')
+    qui wdx_gegen double `wdpimx' = max(`ivar') if `insmp' & !missing(`ivar'), by(`clus')
     qui count if `insmp' & !missing(`ivar') & `wdpimn' != `wdpimx'
     if r(N) > 0 local wdpcerr 1
     qui drop `wdpimn' `wdpimx'
     * (b1) onset constant within each level of i, treated and never-treated rows never mixed
-    qui gegen double `wdpimn' = min(`wdpons') if `insmp' & !missing(`ivar'), by(`ivar')
-    qui gegen double `wdpimx' = max(`wdpons') if `insmp' & !missing(`ivar'), by(`ivar')
-    qui gegen double `wdpitr' = total(!missing(`wdpons')) if `insmp' & !missing(`ivar'), by(`ivar')
-    qui gegen double `wdpinv' = total(missing(`wdpons')) if `insmp' & !missing(`ivar'), by(`ivar')
+    qui wdx_gegen double `wdpimn' = min(`wdpons') if `insmp' & !missing(`ivar'), by(`ivar')
+    qui wdx_gegen double `wdpimx' = max(`wdpons') if `insmp' & !missing(`ivar'), by(`ivar')
+    qui wdx_gegen double `wdpitr' = total(!missing(`wdpons')) if `insmp' & !missing(`ivar'), by(`ivar')
+    qui wdx_gegen double `wdpinv' = total(missing(`wdpons')) if `insmp' & !missing(`ivar'), by(`ivar')
     qui count if `insmp' & !missing(`ivar') & ((`wdpitr' > 0 & `wdpinv' > 0) | (`wdpitr' > 0 & `wdpimn' != `wdpimx'))
     if r(N) > 0 local wdpcerr 1
     qui drop `wdpimn' `wdpimx' `wdpitr' `wdpinv'
     * (b2) i constant within each treatment-onset level; the never-treated rows may span
     * several levels of i
-    qui gegen double `wdpimn' = min(`ivar') if `insmp' & !missing(`ivar') & !missing(`wdpons'), by(`wdpons')
-    qui gegen double `wdpimx' = max(`ivar') if `insmp' & !missing(`ivar') & !missing(`wdpons'), by(`wdpons')
+    qui wdx_gegen double `wdpimn' = min(`ivar') if `insmp' & !missing(`ivar') & !missing(`wdpons'), by(`wdpons')
+    qui wdx_gegen double `wdpimx' = max(`ivar') if `insmp' & !missing(`ivar') & !missing(`wdpons'), by(`wdpons')
     qui count if `insmp' & !missing(`ivar') & !missing(`wdpons') & `wdpimn' != `wdpimx'
     if r(N) > 0 local wdpcerr 1
     qui drop `wdpimn' `wdpimx'
@@ -6243,7 +6242,7 @@ version 16.0
     * never-treated code. The checks above judge only rows with an i and so cannot see such a
     * cohort. The smallest such onset is named, printed as the data holds it
     tempvar wdpinn
-    qui gegen double `wdpinn' = total(!missing(`ivar')) if `insmp' & !missing(`wdpons'), by(`wdpons')
+    qui wdx_gegen double `wdpinn' = total(!missing(`ivar')) if `insmp' & !missing(`wdpons'), by(`wdpons')
     qui count if `wdpinn' == 0
     if r(N) > 0 {
       qui su `wdpons' if `wdpinn' == 0, meanonly
@@ -6284,8 +6283,8 @@ version 16.0
       exit 411
     }
     tempvar sgmin sgmax
-    qui gegen double `sgmin' = min(cond(`sg' >= ., ., `sg')) if `insmp', by(`ivar' `tvar')
-    qui gegen double `sgmax' = max(cond(`sg' >= ., ., `sg')) if `insmp', by(`ivar' `tvar')
+    qui wdx_gegen double `sgmin' = min(cond(`sg' >= ., ., `sg')) if `insmp', by(`ivar' `tvar')
+    qui wdx_gegen double `sgmax' = max(cond(`sg' >= ., ., `sg')) if `insmp', by(`ivar' `tvar')
     cap assert `sgmin' == `sgmax' if `insmp'
     * UNLIFTABLE by safety(off): a subgroup that varies within an i-t cell
     * always splits some unit of i across subgroup levels too, so a safety(off) escape here
@@ -6295,8 +6294,8 @@ version 16.0
       exit 459
     }
     qui drop `sgmin' `sgmax'
-    qui gegen double `sgmin' = min(cond(`sg' >= ., ., `sg')) if `insmp', by(`ivar')
-    qui gegen double `sgmax' = max(cond(`sg' >= ., ., `sg')) if `insmp', by(`ivar')
+    qui wdx_gegen double `sgmin' = min(cond(`sg' >= ., ., `sg')) if `insmp', by(`ivar')
+    qui wdx_gegen double `sgmax' = max(cond(`sg' >= ., ., `sg')) if `insmp', by(`ivar')
     cap assert `sgmin' == `sgmax' if `insmp'
     * UNLIFTABLE by safety(off).
     * Under randinf() this screen runs over ALL units, because any cluster can be assigned
@@ -6346,8 +6345,8 @@ version 16.0
       exit 198
     }
     tempvar smin smax
-    qui gegen double `smin' = min(`ristrata') if `insmp', by(`clus')
-    qui gegen double `smax' = max(`ristrata') if `insmp', by(`clus')
+    qui wdx_gegen double `smin' = min(`ristrata') if `insmp', by(`clus')
+    qui wdx_gegen double `smax' = max(`ristrata') if `insmp', by(`clus')
     qui count if `insmp' & (`smin' != `smax' | missing(`ristrata'))
     if r(N) > 0 {
       dis as error "{p 0 4 2}Error: ristrata() requires clusters be subsets of strata (with no missing stratum values).{p_end}"
@@ -6358,11 +6357,11 @@ version 16.0
   * enough freedom to randomize: at least 2 clusters and 2 distinct onset groups of the design
   * onset (`ntr' and `tmin' read it)
   tempvar ctag consv
-  qui gegen byte `ctag' = tag(`clus') if `insmp'
+  qui wdx_gegen byte `ctag' = tag(`clus') if `insmp'
   qui count if `ctag' == 1
   local rinclus = r(N)
   qui gen double `consv' = cond(`ntr' > 0, `tmin', .) if `ctag' == 1
-  qui glevelsof `consv' if `ctag' == 1, missing local(rilvls)
+  qui wdx_glevelsof `consv' if `ctag' == 1, missing local(rilvls)
   local rinlvl : word count `rilvls'
   if `rinclus' < 2 | `rinlvl' < 2 {
     dis as error "{p 0 4 2}Error: too few clusters and/or treatment onset groups for randinf().{p_end}"
@@ -6374,8 +6373,8 @@ version 16.0
   * mode, so the two can never drift). The parser is still handed the timing variable's own
   * name, which the first group must name
   if "`rimethod'" == "probabilities" {
-    qui glevelsof `wdpons' if `insmp', missing local(rionslvls)
-    qui glevelsof `clus' if `insmp', local(riclusvals)
+    qui wdx_glevelsof `wdpons' if `insmp', missing local(rionslvls)
+    qui wdx_glevelsof `clus' if `insmp', local(riclusvals)
     local riperr
     mata: wooldid_rip(st_local("riprobs"), "`ttrevar'", "`rionslvls'", "`riclusvals'", "", "")
     if "`riperr'" != "" {
@@ -6553,8 +6552,8 @@ version 16.0
     tempvar smp2 cgrp
     if `"`ifr'"' != "" qui gen byte `smp2' = ((`ifr')==1) & !missing(`clus')
     else qui gen byte `smp2' = !missing(`clus')
-    qui gegen double `cgrp' = group(`clus') if `smp2'
-    qui gstats sum `cgrp' if `smp2', nod
+    qui wdx_gegen double `cgrp' = group(`clus') if `smp2'
+    qui wdx_gstats sum `cgrp' if `smp2', nod
     if r(max) < 2 {
       dis as error "{p 0 4 2}Error: bootstrap() requires at least 2 clusters.{p_end}"
       exit 459
@@ -7180,7 +7179,7 @@ version 16.0
   * assignment count and draws, the riprobs() levels, risave()'s onset columns and the
   * rebuild of i all read it
   tempvar wdpons
-  qui gstats sum `t' if `smp', meanonly
+  qui wdx_gstats sum `t' if `smp', meanonly
   local wdpmaxt = r(max)
   local wdptyp : type `ttrevar'
   qui gen `wdptyp' `wdpons' = `ttrevar' if `smp' & `ttrevar' <= `wdpmaxt' + `oostreatedcontrols'
@@ -7194,9 +7193,9 @@ version 16.0
   local wdp_rebuild 0
   if "`clus'" != "`i'" {
     tempvar wdpcg wdpcmn wdpcmx
-    qui gegen double `wdpcg' = group(`clus') if `smp' & !missing(`i')
-    qui gegen double `wdpcmn' = min(`wdpcg') if `smp' & !missing(`i'), by(`i')
-    qui gegen double `wdpcmx' = max(`wdpcg') if `smp' & !missing(`i'), by(`i')
+    qui wdx_gegen double `wdpcg' = group(`clus') if `smp' & !missing(`i')
+    qui wdx_gegen double `wdpcmn' = min(`wdpcg') if `smp' & !missing(`i'), by(`i')
+    qui wdx_gegen double `wdpcmx' = max(`wdpcg') if `smp' & !missing(`i'), by(`i')
     qui count if `smp' & !missing(`i') & `wdpcmn' != `wdpcmx'
     if r(N) > 0 local wdp_rebuild 1
     qui drop `wdpcg' `wdpcmn' `wdpcmx'
@@ -7216,17 +7215,17 @@ version 16.0
   local wdpccd
   if `wdp_rebuild' {
     tempvar wdpcof
-    qui gegen byte `wdpcof' = tag(`i') if `smp' & !missing(`i') & missing(`wdpons')
+    qui wdx_gegen byte `wdpcof' = tag(`i') if `smp' & !missing(`i') & missing(`wdpons')
     qui count if `wdpcof' == 1
     if r(N) > 1 local wdp_coh 1
     qui drop `wdpcof'
   }
   if `wdp_coh' {
     tempvar wdpccd wdpcof
-    qui gegen double `wdpccd' = max(`i') if `smp', by(`clus')
-    qui gegen double `wdpcof' = max(`i') if `smp' & !missing(`wdpons'), by(`wdpons')
+    qui wdx_gegen double `wdpccd' = max(`i') if `smp', by(`clus')
+    qui wdx_gegen double `wdpcof' = max(`i') if `smp' & !missing(`wdpons'), by(`wdpons')
     qui replace `wdpccd' = `wdpcof' if `smp' & missing(`wdpccd') & !missing(`wdpons')
-    qui gstats sum `i' if `smp' & missing(`wdpons'), meanonly
+    qui wdx_gstats sum `i' if `smp' & missing(`wdpons'), meanonly
     qui replace `wdpccd' = r(min) if `smp' & missing(`wdpccd')
     qui drop `wdpcof'
   }
@@ -7272,8 +7271,8 @@ version 16.0
     * re-run the shared parser in engine mode: fills the probability matrix (rows in
     * ascending cluster order = the map frame's order) and the level vector
     frame `mpfr' {
-      qui glevelsof `ttrevar', missing local(rionslvls)
-      qui glevelsof `clus', local(riclusvals)
+      qui wdx_glevelsof `ttrevar', missing local(rionslvls)
+      qui wdx_glevelsof `clus', local(riclusvals)
     }
     local riperr
     mata: wooldid_rip(st_local("riprobs"), "`ttrevar'", "`rionslvls'", "`riclusvals'", "`wdpP'", "`wdpL'")
@@ -7363,21 +7362,21 @@ version 16.0
     if `wdp_coh' {
       * several untreated cohorts: the replications draw the cohort code itself, so the table
       * maps every cluster's code to itself
-      qui gegen byte `wdpotag' = tag(`wdpccd') if `smp'
+      qui wdx_gegen byte `wdpotag' = tag(`wdpccd') if `smp'
       mata: st_matrix("`wdpomap'", select(st_data(., "`wdpccd'"), st_data(., "`wdpotag'") :== 1) * (1, 1))
     }
     else {
-      qui gegen byte `wdpotag' = tag(`wdpons') if `smp' & !missing(`wdpons') & !missing(`i')
+      qui wdx_gegen byte `wdpotag' = tag(`wdpons') if `smp' & !missing(`wdpons') & !missing(`i')
       mata: st_matrix("`wdpomap'", select(st_data(., ("`wdpons'", "`i'")), st_data(., "`wdpotag'") :== 1))
     }
     qui drop `wdpotag'
     qui count if `smp' & missing(`wdpons')
     if r(N) > 0 {
-      qui gstats sum `i' if `smp' & missing(`wdpons'), meanonly
+      qui wdx_gstats sum `i' if `smp' & missing(`wdpons'), meanonly
       local wdp_ncode = r(min)
     }
     else {
-      qui gstats sum `i' if `smp', meanonly
+      qui wdx_gstats sum `i' if `smp', meanonly
       local wdp_ncode = r(min) - 1
     }
     * the replications' i, created here so `repcall' can name it; each replication fills it
@@ -8578,7 +8577,7 @@ version 16.0
   * Unclustered (clusv is the row id) is the keep-i regime by construction, and is flagged as
   * such without computing anything: the resampling unit is the observation, so re-identifying
   * by draw would fragment every unit into single-period units.
-  * The `if `smp'' on both the gegen and the assert is load-bearing, not tidiness. `smp' is
+  * The `if `smp'' on both the wdx_gegen and the assert is load-bearing, not tidiness. `smp' is
   * exactly the row set the leg keeps before it draws (`qui keep if `smp'' below), so the
   * predicate is computed on the rows bsample actually sees. Evaluated on the raw frame instead,
   * a cluster that nests i within the sample but straddles two i's only through rows the sample
@@ -8589,8 +8588,8 @@ version 16.0
   local wdb_nest 0
   if "`reid'" != "" & "`clus'" != "" {
     tempvar wdbcmin wdbcmax
-    qui gegen double `wdbcmin' = min(`clusv') if `smp', by(`i')
-    qui gegen double `wdbcmax' = max(`clusv') if `smp', by(`i')
+    qui wdx_gegen double `wdbcmin' = min(`clusv') if `smp', by(`i')
+    qui wdx_gegen double `wdbcmax' = max(`clusv') if `smp', by(`i')
     cap assert `wdbcmin' == `wdbcmax' if `smp'
     local wdb_nest = (_rc == 0)
     drop `wdbcmin' `wdbcmax'
@@ -8726,7 +8725,7 @@ version 16.0
       frame copy `mbfr' `wdbcf'
       frame `wdbcf' {
         bsample, cluster(`clusv') idcluster(__wdbns)
-        qui gegen double __wdbcnt = count(__wdbns), by(`clusv')
+        qui wdx_gegen double __wdbcnt = count(__wdbns), by(`clusv')
         qui bysort `clusv': keep if _n == 1
       }
       frame `mbfr' {
@@ -8768,7 +8767,7 @@ version 16.0
         if "`clus'" == "" bsample
         else bsample, cluster(`clusv') idcluster(__wdbns)
         if `wdb_dow' mata: wooldid_bootwrowx("`wmat'", `r', "`clusv'", "__wdbns")
-        if `wdb_nest' qui gegen double __wdbnewi = group(__wdbns `i')
+        if `wdb_nest' qui wdx_gegen double __wdbnewi = group(__wdbns `i')
         else qui gen double __wdbnewi = `i'
         * under nesting the covariate payloads that name i arrive with the fresh unit code in
         * their place (repopts2, built by the shell; the comment there says why and what it
@@ -9785,7 +9784,7 @@ version 16.0
   * att_it-family hbar: weight divided by the (i,t) cell weight total, replicating the
   * weight-construction block
   tempvar ptpwpit ptpwit ptpnum2
-  qui gegen double `ptpwpit' = total(cond(e(sample), `wvar', 0)), by(`ivar' `tvar')
+  qui wdx_gegen double `ptpwpit' = total(cond(e(sample), `wvar', 0)), by(`ivar' `tvar')
   qui gen double `ptpwit' = `ptpwa'/`ptpwpit'
   qui replace `ptpwit' = 0 if `ptpwit' == .
   qui gen double `ptpnum2' = `ptpwit' * `ptprely' if `ptppost'
@@ -12694,9 +12693,9 @@ version 16.0
   * when some piece holds a single value. Observed run only
   if "`lattice'" != "" & "`latv'" != "" & "`contreat'" != "" & "`rm'" == "" & strpos("`bvars'", "o.") != 0 {
     tempvar ct2lo ct2hi ct2g
-    qui gegen double `ct2lo' = min(`contreat') if `esamp' & `ifstatement' & `targetflag' == 1 & `w' > 0, by(`_i' `_t' `latv')
-    qui gegen double `ct2hi' = max(`contreat') if `esamp' & `ifstatement' & `targetflag' == 1 & `w' > 0, by(`_i' `_t' `latv')
-    qui gegen byte `ct2g' = tag(`_i' `_t' `latv') if `ct2lo' == `ct2hi' & `ct2hi' != 0 & `ct2hi' < .
+    qui wdx_gegen double `ct2lo' = min(`contreat') if `esamp' & `ifstatement' & `targetflag' == 1 & `w' > 0, by(`_i' `_t' `latv')
+    qui wdx_gegen double `ct2hi' = max(`contreat') if `esamp' & `ifstatement' & `targetflag' == 1 & `w' > 0, by(`_i' `_t' `latv')
+    qui wdx_gegen byte `ct2g' = tag(`_i' `_t' `latv') if `ct2lo' == `ct2hi' & `ct2hi' != 0 & `ct2hi' < .
     qui count if `ct2g' == 1
     local ct2n = r(N)
     if `ct2n' > 0 {
@@ -12709,8 +12708,8 @@ version 16.0
         qui gen double `ct2c' = `_i'*1000000 + `_t' if `ct2g' == 1
         mata: st_local("ct2junk", strofreal(wooldid_ct2count("`_i'", "`_t'", "`targetflag'", "`contreat'", "`ct2c'")))
         tempvar ct2clo ct2chi
-        qui gegen double `ct2clo' = min(`contreat') if `esamp' & `ifstatement' & `targetflag' == 1 & `w' > 0, by(`_i' `_t')
-        qui gegen double `ct2chi' = max(`contreat') if `esamp' & `ifstatement' & `targetflag' == 1 & `w' > 0, by(`_i' `_t')
+        qui wdx_gegen double `ct2clo' = min(`contreat') if `esamp' & `ifstatement' & `targetflag' == 1 & `w' > 0, by(`_i' `_t')
+        qui wdx_gegen double `ct2chi' = max(`contreat') if `esamp' & `ifstatement' & `targetflag' == 1 & `w' > 0, by(`_i' `_t')
         qui count if `ct2g' == 1 & `ct2clo' < `ct2chi'
         local ct2n = r(N)
       }
@@ -12724,12 +12723,12 @@ version 16.0
     * separate tag, so the helper call above fires exactly when it did, and the same three
     * tempvars, so no tempvar name is added
     cap drop `ct2g'
-    qui gegen byte `ct2g' = tag(`_i' `_t' `latv') if `ct2lo' == 0 & `ct2hi' == 0
+    qui wdx_gegen byte `ct2g' = tag(`_i' `_t' `latv') if `ct2lo' == 0 & `ct2hi' == 0
     qui count if `ct2g' == 1
     if r(N) > 0 {
       drop `ct2lo' `ct2hi'
-      qui gegen double `ct2lo' = min(`contreat') if `esamp' & `ifstatement' & `targetflag' == 1 & `w' > 0, by(`_i' `_t')
-      qui gegen double `ct2hi' = max(`contreat') if `esamp' & `ifstatement' & `targetflag' == 1 & `w' > 0, by(`_i' `_t')
+      qui wdx_gegen double `ct2lo' = min(`contreat') if `esamp' & `ifstatement' & `targetflag' == 1 & `w' > 0, by(`_i' `_t')
+      qui wdx_gegen double `ct2hi' = max(`contreat') if `esamp' & `ifstatement' & `targetflag' == 1 & `w' > 0, by(`_i' `_t')
       qui count if `ct2g' == 1 & `ct2lo' < `ct2hi'
       local ct2n = `ct2n' + r(N)
     }
@@ -12743,15 +12742,15 @@ version 16.0
     * so a run with single-valued pieces keeps that message. p (wdcp) is read off e(b) at the
     * top, and the random state that breaks ties in a sort is put back after the data pass
     if `wdcp' >= 2 {
-      local wdsrs = c(sortrngstate)
+      local wdsrs `c(sortrngstate)'
       tempvar ct2v ct2nv
-      qui gegen byte `ct2v' = tag(`_i' `_t' `latv' `contreat') if `esamp' & `ifstatement' & `targetflag' == 1 & `w' > 0
-      qui gegen double `ct2nv' = total(`ct2v') if `esamp' & `ifstatement' & `targetflag' == 1 & `w' > 0, by(`_i' `_t' `latv')
+      qui wdx_gegen byte `ct2v' = tag(`_i' `_t' `latv' `contreat') if `esamp' & `ifstatement' & `targetflag' == 1 & `w' > 0
+      qui wdx_gegen double `ct2nv' = total(`ct2v') if `esamp' & `ifstatement' & `targetflag' == 1 & `w' > 0, by(`_i' `_t' `latv')
       cap drop `ct2g'
-      qui gegen byte `ct2g' = tag(`_i' `_t' `latv') if `ct2nv' >= 2 & `ct2nv' <= `wdcp'
+      qui wdx_gegen byte `ct2g' = tag(`_i' `_t' `latv') if `ct2nv' >= 2 & `ct2nv' <= `wdcp'
       qui count if `ct2g' == 1
       local ct2n = r(N)
-      set sortrngstate `wdsrs'
+      if "`wdsrs'" != "" set sortrngstate `wdsrs'
       if `ct2n' > 0 {
         dis as error "{p 0 4 2}Error: `ct2n' treated cohort-period-by-lattice-bin piece(s) have fewer than `=`wdcp'+1' distinct values of `contreat', the minimum contreatpoly(`wdcp') needs.{p_end}"
         exit 322
@@ -12765,14 +12764,14 @@ version 16.0
     * contreatwithin (the working safety is off there); the tie-breaking random state is put
     * back after the data pass
     if "`cc'" != "untreatedZero" & "`sw'" != "off" {
-      local wdsrs = c(sortrngstate)
+      local wdsrs `c(sortrngstate)'
       tempvar ct3u ct3m ct3g
       qui gen byte `ct3u' = (`targetflag' == 0) if `esamp' & `ifstatement' & `w' > 0
-      qui gegen byte `ct3m' = max(`ct3u'), by(`latv')
-      qui gegen byte `ct3g' = tag(`latv') if `ct3u' == 0 & `ct3m' == 0
+      qui wdx_gegen byte `ct3m' = max(`ct3u'), by(`latv')
+      qui wdx_gegen byte `ct3g' = tag(`latv') if `ct3u' == 0 & `ct3m' == 0
       qui count if `ct3g' == 1
       local ct3n = r(N)
-      set sortrngstate `wdsrs'
+      if "`wdsrs'" != "" set sortrngstate `wdsrs'
       if `ct3n' > 0 {
         dis as error "{p 0 4 2}Error: `ct3n' level(s) of the lattice hold treated rows but no untreated rows, so their dose effects are not identified. Specify safety(off) to proceed anyway.{p_end}"
         exit 322
@@ -12854,7 +12853,7 @@ version 16.0
   * make a variable to drop all i where we see no pre period
   tempvar mint
 
-  qui gegen `mint' = min(`t') if `ifstatement', by(`i')
+  qui wdx_gegen `mint' = min(`t') if `ifstatement', by(`i')
 
 
   * if requesting time trends, figuring the 2nd from the minimum time unit observed for each i
@@ -12862,19 +12861,19 @@ version 16.0
     tempvar mintp1
     tempvar tp1
     qui gen double `tp1' = `t' if `t' != `mint'
-    qui gegen `mintp1' = min(`tp1' ) if `ifstatement' , by(`i')
+    qui wdx_gegen `mintp1' = min(`tp1' ) if `ifstatement' , by(`i')
     qui drop `tp1'
   }
 
   * drop cohorts which do not have a pre-treatment period (or 2 such periods if using time trends)
-  * the drop is unit-level by construction (gegen max by i): with a within-unit-varying ttre
+  * the drop is unit-level by construction (wdx_gegen max by i): with a within-unit-varying ttre
   * (reachable only under safety(off); the onset-constancy screen forbids it otherwise) a
   * row-level form could remove a surviving unit's t==mint rows, leaving the per-unit
   * mint/mintp1 below stale and the reference-forcing clauses targeting a period that no longer
   * exists - a silent collinearity route (dropped treated dummies, biased estimates)
   tempvar nopre
-  if "`timetrends'" == "" qui gegen byte `nopre' = max(`ttre' <= `mint') if `ifstatement', by(`i')
-  if "`timetrends'" == "timetrends" qui gegen byte `nopre' = max(`ttre' <= `mintp1') if `ifstatement', by(`i')
+  if "`timetrends'" == "" qui wdx_gegen byte `nopre' = max(`ttre' <= `mint') if `ifstatement', by(`i')
+  if "`timetrends'" == "timetrends" qui wdx_gegen byte `nopre' = max(`ttre' <= `mintp1') if `ifstatement', by(`i')
   qui replace `ifvar' = 0 if `nopre' == 1
   qui drop `nopre'
   qui replace `ttre' = . if `ifvar' == 0
@@ -12883,12 +12882,12 @@ version 16.0
   * first periods are unchanged); it stays as insurance that the reference-forcing
   * clauses below can never target a period absent from the surviving sample
   qui drop `mint'
-  qui gegen `mint' = min(`t') if `ifstatement', by(`i')
+  qui wdx_gegen `mint' = min(`t') if `ifstatement', by(`i')
   if "`timetrends'" == "timetrends" {
     tempvar tp1g
     qui drop `mintp1'
     qui gen double `tp1g' = `t' if `t' != `mint'
-    qui gegen `mintp1' = min(`tp1g') if `ifstatement', by(`i')
+    qui wdx_gegen `mintp1' = min(`tp1g') if `ifstatement', by(`i')
     qui drop `tp1g'
   }
 
@@ -12952,7 +12951,7 @@ version 16.0
     tempvar controlcheck
     tempvar controlcheck2
     qui gen `controlcheck' = `_t' ==. & `ifstatement'
-    qui gegen `controlcheck2' = max(`controlcheck') if `ifstatement' , by(`t')
+    qui wdx_gegen `controlcheck2' = max(`controlcheck') if `ifstatement' , by(`t')
     qui replace `ifvar'  = 0 if `controlcheck2' == 0
 
     * update _t and ttre
@@ -12970,7 +12969,7 @@ version 16.0
   }
 
   *get min viable _t and max; set up relative period variable to have no negative values
-  qui gstats sum `_t' if `ifstatement', meanonly
+  qui wdx_gstats sum `_t' if `ifstatement', meanonly
   * min_t counts the realized pre-treatment horizons; when no treated unit is observed at or
   * before its onset (an onset-period gap, or an onset off the panel's time grid) r(min) is
   * positive and abs() would invent a pre-window that nothing realizes
@@ -13061,7 +13060,7 @@ version 16.0
   local wccell `ifs' & `tf' == 1
   if "`es'" != "" {
     tempvar wchas
-    qui gegen byte `wchas' = max(`es') if `wccell', by(`iv' `tv')
+    qui wdx_gegen byte `wchas' = max(`es') if `wccell', by(`iv' `tv')
     qui count if `wccell' & `es' == 0 & `wchas' == 1
     c_local wcrefit = (r(N) > 0)
     if r(N) == 0 exit
@@ -13069,7 +13068,7 @@ version 16.0
     local wccell `wccell' & `es' == 1
   }
   tempvar wcden wcnum wclo wchi
-  qui gegen double `wcden' = sum(`wt') if `wccell', by(`iv' `tv')
+  qui wdx_gegen double `wcden' = sum(`wt') if `wccell', by(`iv' `tv')
   local k 0
   local wclive
   local wczero
@@ -13081,9 +13080,9 @@ version 16.0
     local ++k
     local p : word `k' of `xp'
     local z : word `k' of `xz'
-    qui gegen double `wcnum' = sum((`wt') * (`x')) if `wccell', by(`iv' `tv')
-    qui gegen double `wclo' = min(`x') if `wccell', by(`iv' `tv')
-    qui gegen double `wchi' = max(`x') if `wccell', by(`iv' `tv')
+    qui wdx_gegen double `wcnum' = sum((`wt') * (`x')) if `wccell', by(`iv' `tv')
+    qui wdx_gegen double `wclo' = min(`x') if `wccell', by(`iv' `tv')
+    qui wdx_gegen double `wchi' = max(`x') if `wccell', by(`iv' `tv')
     cap drop `p'
     qui gen double `p' = 0
     qui replace `p' = `x' - `wcnum' / `wcden' if `wccell' & `wclo' != `wchi'
@@ -13101,8 +13100,8 @@ version 16.0
     }
     * the first period and the first i within which x varies (missing: none)
     foreach g in t i {
-      qui gegen double `wclo' = min(`x') if `ifs', by(`u`g'')
-      qui gegen double `wchi' = max(`x') if `ifs', by(`u`g'')
+      qui wdx_gegen double `wclo' = min(`x') if `ifs', by(`u`g'')
+      qui wdx_gegen double `wchi' = max(`x') if `ifs', by(`u`g'')
       qui sum `u`g'' if `ifs' & `wclo' < `wchi', meanonly
       local wc`g'0 = cond(r(N) > 0, r(min), .)
       qui drop `wclo' `wchi'
@@ -13138,8 +13137,8 @@ version 16.0
     local f = regexr("`f'", "^i\.", "")
     cap confirm variable `f', exact
     if _rc continue
-    qui gegen double `wclo' = min(`ui') if `ifs', by(`f')
-    qui gegen double `wchi' = max(`ui') if `ifs', by(`f')
+    qui wdx_gegen double `wclo' = min(`ui') if `ifs', by(`f')
+    qui wdx_gegen double `wchi' = max(`ui') if `ifs', by(`f')
     qui count if `ifs' & `wclo' != `wchi'
     local wcn = r(N)
     qui drop `wclo' `wchi'
@@ -13151,8 +13150,8 @@ version 16.0
     local j 0
     foreach x of local wcxa {
       local ++j
-      qui gegen double `wclo' = min(`x') if `ifs', by(`f')
-      qui gegen double `wchi' = max(`x') if `ifs', by(`f')
+      qui wdx_gegen double `wclo' = min(`x') if `ifs', by(`f')
+      qui wdx_gegen double `wchi' = max(`x') if `ifs', by(`f')
       qui count if `ifs' & `wclo' != `wchi'
       local wcn = r(N)
       qui drop `wclo' `wchi'
@@ -13177,8 +13176,8 @@ version 16.0
   foreach p of local wclive {
     qui replace `wcany' = 1 if `p' != 0 & `wccell'
   }
-  qui gegen byte `wchi' = max(`wcany') if `wccell', by(`iv' `tv')
-  qui gegen double `cid' = group(`iv' `tv') if `wccell' & `wchi' == 1
+  qui wdx_gegen byte `wchi' = max(`wcany') if `wccell', by(`iv' `tv')
+  qui wdx_gegen double `cid' = group(`iv' `tv') if `wccell' & `wchi' == 1
   qui sum `cid', meanonly
   local wcK = r(max)
   * the reference rows (x' = 0 there) are dealt out over the levels 0..K, so that a cell's level
@@ -13195,11 +13194,11 @@ end
 * ============================================================================
 * Subgroup-domain validation and the realized subgroup list: the integrality and
 * within-unit-constancy screens, the split-unit allowance under safety(off), the
-* name-length caution, and glevelsof over the treated estimation rows. Split out of
+* name-length caution, and wdx_glevelsof over the treated estimation rows. Split out of
 * wooldid_worker to stay under the per-program compiled-size ceiling; the caller keeps the
-* gate, so a run without subgroups() never enters. Plain program, NOT rclass: glevelsof's
-* r() residue is left standing for the caller. The worker needs back `sglist' and, under
-* woolcontrols(), `wcsplit'.
+* gate, so a run without subgroups() never enters. Plain program, NOT rclass: the r() residue
+* of its wdx_glevelsof, wdx_gegen, count and drop calls is left standing for the caller. The
+* worker needs back `sglist' and, under woolcontrols(), `wcsplit'.
 cap prog drop wooldid_sgdom
 prog def wooldid_sgdom
 version 16.0
@@ -13226,7 +13225,7 @@ version 16.0
       exit 411
     }
   }
-  qui glevelsof(`subgroups') if `ifstatement' & `t' >= `ttre' , clean local(sglist)
+  qui wdx_glevelsof(`subgroups') if `ifstatement' & `t' >= `ttre' , clean local(sglist)
   if wordcount("`sglist'") == 0 {
     dis as error  "{p 0 4 2}Error: the subgroup variable contains only missing values within the treatment period.{p_end}"
     exit 459
@@ -13262,11 +13261,11 @@ version 16.0
   * (off randinf(), safety(off) skips this within-cell screen and admits a split unit with
   * the caution below); randinf() with clusters inside cohorts, under which the
   * replications rebuild `i', is refused with subgroups().
-  * skipping them saves up to four gegen passes per replication
+  * skipping them saves up to four wdx_gegen calls per replication
   if "`safetyinput'" != "off" & "`rm'" != "1" {
     tempvar f13sgitmin f13sgitmax
-    qui gegen double `f13sgitmin' = min(cond(`subgroups' >= ., ., `subgroups')) if `ifstatement' & `ttre' != ., by(`i' `t')
-    qui gegen double `f13sgitmax' = max(cond(`subgroups' >= ., ., `subgroups')) if `ifstatement' & `ttre' != ., by(`i' `t')
+    qui wdx_gegen double `f13sgitmin' = min(cond(`subgroups' >= ., ., `subgroups')) if `ifstatement' & `ttre' != ., by(`i' `t')
+    qui wdx_gegen double `f13sgitmax' = max(cond(`subgroups' >= ., ., `subgroups')) if `ifstatement' & `ttre' != ., by(`i' `t')
     cap assert `f13sgitmin' == `f13sgitmax' if `ifstatement' & `ttre' != .
     if _rc != 0 {
       dis as error "{p 0 4 2}Error: the subgroup variable varies within i. To ignore this error, specify safety(off).{p_end}"
@@ -13282,8 +13281,8 @@ version 16.0
   * sentence wooldid_rictl's all-units split-unit refusal prints
   if "`rm'" != "1" {
     tempvar f13sgimin f13sgimax
-    qui gegen double `f13sgimin' = min(cond(`subgroups' >= ., ., `subgroups')) if `ifstatement' & `ttre' != ., by(`i')
-    qui gegen double `f13sgimax' = max(cond(`subgroups' >= ., ., `subgroups')) if `ifstatement' & `ttre' != ., by(`i')
+    qui wdx_gegen double `f13sgimin' = min(cond(`subgroups' >= ., ., `subgroups')) if `ifstatement' & `ttre' != ., by(`i')
+    qui wdx_gegen double `f13sgimax' = max(cond(`subgroups' >= ., ., `subgroups')) if `ifstatement' & `ttre' != ., by(`i')
     cap assert `f13sgimin' == `f13sgimax' if `ifstatement' & `ttre' != .
     if _rc != 0 {
       if "`safetyinput'" != "off" {
@@ -13294,7 +13293,7 @@ version 16.0
     }
   }
   * ---- partial labelling ----
-  * Both subgroup screens above fold missing through cond(sg >= ., ., sg), and gegen's min/max
+  * Both subgroup screens above fold missing through cond(sg >= ., ., sg), and wdx_gegen's min/max
   * then ignore it, so a unit labelled on some of its in-sample rows and missing on the rest has
   * min == max and passes both. It must not. sg only selects the margins subpop, but w_att_i /
   * w_att_it / w_att_itime carry denominators (w_per_i, w_per_it, t_per_i) built at the weights
@@ -13315,8 +13314,8 @@ version 16.0
   * `_t' == 0 is admitted - the esfixedbaseperiod reference row and the pooled reference rows
   * carry no dummy, so a missing label there cannot reach the weights.
   *
-  * `f13sgimin' is reused, so this adds no gegen: one assert pass, no sort, no temporary. It is
-  * missing exactly when the unit has no labelled in-domain row, so a wholly unlabelled unit
+  * `f13sgimin' is reused, so this adds no wdx_gegen: one assert pass, no sort, no temporary. It is
+  * missing exactly when the unit has no labelled in-sample row with `ttre' != ., so a wholly unlabelled unit
   * still passes and the help's "observations with missing subgroup values belong to no
   * subgroup" keeps the meaning it was written for.
   *
@@ -13347,8 +13346,8 @@ version 16.0
   * Every run checks its own rows, replications included
   if "`wcs'" == "1" {
     tempvar wfalo wfahi
-    qui gegen double `wfalo' = min(cond(`subgroups' >= ., -8.9884656743115785e+307, `subgroups')) if `ifstatement' & `relt' > 0 & `relt' < ., by(`i' `relt')
-    qui gegen double `wfahi' = max(cond(`subgroups' >= ., -8.9884656743115785e+307, `subgroups')) if `ifstatement' & `relt' > 0 & `relt' < ., by(`i' `relt')
+    qui wdx_gegen double `wfalo' = min(cond(`subgroups' >= ., -8.9884656743115785e+307, `subgroups')) if `ifstatement' & `relt' > 0 & `relt' < ., by(`i' `relt')
+    qui wdx_gegen double `wfahi' = max(cond(`subgroups' >= ., -8.9884656743115785e+307, `subgroups')) if `ifstatement' & `relt' > 0 & `relt' < ., by(`i' `relt')
     cap assert `wfalo' == `wfahi' if `ifstatement' & `relt' > 0 & `relt' < .
     if _rc != 0 c_local wcsplit 1
     qui drop `wfalo' `wfahi'
@@ -13539,7 +13538,7 @@ end
 * minted by the CALLER and passed in: a tempname created here would be dropped on return
 * and the ereturn of e(summarystats) would fail. The reference-period branch stays in the
 * worker so the temp-name allocation order is untouched. Plain program, NOT rclass: the
-* gstats calls consume their own r() line by line and the caller's r() is left standing.
+* wdx_gstats calls consume their own r() line by line and the last call's r() is left standing.
 * Only the thirteen locals the e() posts read come back.
 cap prog drop wooldid_sumstat
 prog def wooldid_sumstat
@@ -13558,18 +13557,15 @@ version 16.0
 local rownamessum
 if "`contreat'" == "" local sumvarlist y
 if "`contreat'" != "" local sumvarlist y contreat
-* gstats sum takes the user's weights exactly as typed: the regression weights pass through to these
-* descriptive computations unchanged. two consequences
-* worth knowing before quoting this table. official summarize does not accept pweights at all (r(101)
-* "pweights not allowed"), so e(summarystats) cannot be reproduced with summarize under pweights. and
-* gstats' pweighted sd divides the weighted sum of squares by (sum of weights - 1), the divisor official
-* summarize uses under fweights and iweights, so it moves with the SCALE of the weights (weights that sum
-* to 1 give an sd in the millions), where the aweighted sd, the means and the percentiles do not. the table is
-* deliberately not routed through [aweight]: it follows the summarizing command's own behaviour.
+* wdx_gstats sum is official summarize with the user's weights, except that pweights, which
+* summarize refuses (r(101) "pweights not allowed"), are passed to it as aweights. so under
+* pweights e(summarystats) is what summarize returns with [aweight] on the same weights: the
+* means, sds and percentiles do not move with the SCALE of the weights, and the sd is a
+* descriptive one, not a survey-design standard error.
 foreach sumvar in `sumvarlist' {
   local sumvar2 c
   if "`sumvar'" == "y" local sumvar2 y
-  qui gstats sum ``sumvar'' `weightinserter' if e(sample), detail
+  qui wdx_gstats sum ``sumvar'' `weightinserter' if e(sample), detail
   local `sumvar'_mean = r(mean)
   local `sumvar'_med = r(p50)
   local `sumvar'_sd = r(sd)
@@ -13582,7 +13578,7 @@ foreach sumvar in `sumvarlist' {
 
   * do the same in the pre-treatment treated sample
   if "`sumvar'" == "y" | ("`contreatcontrols'" != "untreatedZero" & "`sumvar'" == "contreat") {
-    qui gstats sum ``sumvar'' `weightinserter' if e(sample) & `ttre' <. & `t' < `ttre', detail
+    qui wdx_gstats sum ``sumvar'' `weightinserter' if e(sample) & `ttre' <. & `t' < `ttre', detail
     local `sumvar'pre_mean = r(mean)
     local `sumvar'pre_med = r(p50)
     local `sumvar'pre_sd = r(sd)
@@ -13595,7 +13591,7 @@ foreach sumvar in `sumvarlist' {
   }
 
   * do the same in the post-treatment treated sample
-  qui gstats sum ``sumvar'' `weightinserter' if e(sample) & `ttre' <. & `t' >= `ttre', detail
+  qui wdx_gstats sum ``sumvar'' `weightinserter' if e(sample) & `ttre' <. & `t' >= `ttre', detail
   local `sumvar'post_mean = r(mean)
   local `sumvar'post_med = r(p50)
   local `sumvar'post_sd = r(sd)
@@ -13608,7 +13604,7 @@ foreach sumvar in `sumvarlist' {
 
   * do the same in the control group (units never treated in-window: `ttre' == . covers never-treated and out-of-window-treated units)
   if "`contreatwithin'" == "" & ("`sumvar'" == "y" | ("`contreatcontrols'" != "untreatedZero" & "`sumvar'" == "contreat"))  {
-    qui gstats sum ``sumvar'' `weightinserter' if e(sample) & `ttre' == ., detail
+    qui wdx_gstats sum ``sumvar'' `weightinserter' if e(sample) & `ttre' == ., detail
     local `sumvar'con_mean = r(mean)
     local `sumvar'con_med = r(p50)
     local `sumvar'con_sd = r(sd)
@@ -13710,13 +13706,13 @@ prog def wooldid_sglbl
     if !regexm("`w'", "^[0-9]+[.]?$") local ok 0
   }
   * TWO THINGS THIS FALLBACK COSTS. (a) Alignment: the recovered levels are paired with
-  * `keep' BY POSITION in the loop below, so correctness needs glevelsof's ascending order
+  * `keep' BY POSITION in the loop below, so correctness needs wdx_glevelsof's ascending order
   * and a subpop that realizes exactly this margins call's estimable levels. The wordcount
   * check below errors 459 on a size mismatch and cannot see a same-size set mismatch -
   * that case mislabels every horizon silently. (b) r() clobber: this program is NOT rclass,
-  * so glevelsof's r() overwrites the CALLER's r() whenever this branch fires. Callers must
+  * so wdx_glevelsof's r() overwrites the CALLER's r() whenever this branch fires. Callers must
   * consume r() before calling wooldid_sglbl
-  if `ok' == 0 | wordcount("`kn'") == 0 qui glevelsof(`tvar') if `fb', clean local(kn)
+  if `ok' == 0 | wordcount("`kn'") == 0 qui wdx_glevelsof(`tvar') if `fb', clean local(kn)
   if wordcount("`kn'") != wordcount("`keep'") {
     dis as error "{p 0 4 2}Error: something about your given data/specification has uncovered a novel wooldid bug; please report it with information about your situation and the following text: the `kk'event-study margins for subgroup `sg' returned `=wordcount("`keep'")' estimable columns but `=wordcount("`kn'")' relative-period labels could be recovered for them.{p_end}"
     exit 459
@@ -13810,35 +13806,35 @@ prog def wooldid_icscreen
   foreach z of local slp {
     local ++j
     local wczl `wczl' `z'
-    qui gegen double `lo' = min(`z') if `s', by(`ui')
-    qui gegen double `hi' = max(`z') if `s', by(`ui')
+    qui wdx_gegen double `lo' = min(`z') if `s', by(`ui')
+    qui wdx_gegen double `hi' = max(`z') if `s', by(`ui')
     qui gen byte `v' = `lo' < `hi' if `s'
     qui drop `lo' `hi'
     foreach f of local fe {
       local f = regexr("`f'", "^i\.", "")
       cap confirm variable `f', exact
       if _rc continue
-      qui gegen double `lo' = min(`ui') if `s', by(`f')
-      qui gegen double `hi' = max(`ui') if `s', by(`f')
+      qui wdx_gegen double `lo' = min(`ui') if `s', by(`f')
+      qui wdx_gegen double `hi' = max(`ui') if `s', by(`f')
       qui count if `s' & `lo' != `hi'
       local wcn = r(N)
       qui drop `lo' `hi'
       if `wcn' > 0 continue
-      qui gegen double `lo' = min(`z') if `s', by(`f')
-      qui gegen double `hi' = max(`z') if `s', by(`f')
-      qui gegen byte `fv' = max(`lo' < `hi') if `s', by(`ui')
+      qui wdx_gegen double `lo' = min(`z') if `s', by(`f')
+      qui wdx_gegen double `hi' = max(`z') if `s', by(`f')
+      qui wdx_gegen byte `fv' = max(`lo' < `hi') if `s', by(`ui')
       qui replace `v' = 0 if `fv' == 0
       qui drop `lo' `hi' `fv'
     }
-    qui gegen byte `tg' = tag(`ui') if `s' & `v' == 1
+    qui wdx_gegen byte `tg' = tag(`ui') if `s' & `v' == 1
     qui count if `tg' == 1
     local wcv = r(N)
     qui drop `v' `tg'
     mata: st_local("wce", strofreal(sum(regexm(st_matrixcolstripe("e(b)")[., 2], "^[0-9]+[bn]*\.`ui'#c\.`z'$"))))
     local k = `wcv' - 1 - `wce'
-    qui gegen double `lo' = min(`z') if `s', by(`ut')
-    qui gegen double `hi' = max(`z') if `s', by(`ut')
-    qui gegen byte `tg' = tag(`ut') if `s' & `lo' < `hi'
+    qui wdx_gegen double `lo' = min(`z') if `s', by(`ut')
+    qui wdx_gegen double `hi' = max(`z') if `s', by(`ut')
+    qui wdx_gegen byte `tg' = tag(`ut') if `s' & `lo' < `hi'
     qui count if `tg' == 1
     local wctv = r(N)
     qui drop `lo' `hi' `tg'
@@ -13847,7 +13843,7 @@ prog def wooldid_icscreen
     if `p' > 0 {
       cap drop `dv'
       qui gen double `dv' = sin(_n)
-      local wcsrs = c(sortrngstate)
+      local wcsrs `c(sortrngstate)'
       _estimates hold `wch', restore
       cap qui reghdfe `dv' i.`ut'#c.(`wczl') if `s', absorb(i.`ui' i.`ut' `fe') keepsingletons tol(1e-12)
       if _rc == 0 {
@@ -13855,7 +13851,7 @@ prog def wooldid_icscreen
         if `wcte2' >= `wcte' local p = `wcte2' - `wcte'
       }
       _estimates unhold `wch'
-      set sortrngstate `wcsrs'
+      if "`wcsrs'" != "" set sortrngstate `wcsrs'
     }
     local nm : word `j' of `cn'
     if `k' > 0 & `p' > 0 wooldid_lead dis as text "{p 0 4 2}Caution: woolcontrols() could not estimate the cohort slope on `nm' for `k' cohort(s) or the period slope for `p' period(s); effects for those cohorts and periods depend on which slopes Stata omitted.{p_end}"
@@ -13906,14 +13902,14 @@ version 16.0
     local ncells 0
     tempvar amecl ametag amerows
     * rows per treated cell on the same domain; a one-row cell is never counted as contained
-    qui gegen double `amerows' = count(`tflag') if `esamp' & `tflag' == 1, by(`icell' `tcell')
+    qui wdx_gegen double `amerows' = count(`tflag') if `esamp' & `tflag' == 1, by(`icell' `tcell')
     * the first cluster variable that contains a cell decides the screen, and its count of
     * contained cells is the one reported; the remaining variables are not read
     foreach cv of local clusvars {
       cap drop `amecl'
-      qui gegen double `amecl' = nunique(`cv') if `esamp' & `tflag' == 1, by(`icell' `tcell')
+      qui wdx_gegen double `amecl' = nunique(`cv') if `esamp' & `tflag' == 1, by(`icell' `tcell')
       cap drop `ametag'
-      qui gegen byte `ametag' = tag(`icell' `tcell') if `esamp' & `tflag' == 1 & `amecl' == 1 & `amerows' >= 2
+      qui wdx_gegen byte `ametag' = tag(`icell' `tcell') if `esamp' & `tflag' == 1 & `amecl' == 1 & `amerows' >= 2
       qui count if `ametag' == 1
       if r(N) > 0 {
         local fire 1
@@ -13964,7 +13960,7 @@ version 16.0
       * the sample sd that anchors the tolerance is taken once, at the first type that is
       * screened, so a run with none of them (byCohort alone) pays nothing for it
       if "`ccrsdset'" == "" {
-        qui gstats sum `contreat' if `esamp'
+        qui wdx_gstats sum `contreat' if `esamp'
         scalar `ccrsd' = r(sd)
         if `ccrsd' >= . | `ccrsd' <= 0 {
           return scalar fail = 0
@@ -13977,23 +13973,23 @@ version 16.0
       if "`ccrt'" == "byTreated"  qui gen double `ccrby' = (`tvar' == .)
       if "`ccrt'" == "byTtre"     qui gen double `ccrby' = `tvar'
       if "`ccrt'" == "byTime"     qui gen double `ccrby' = `timevar'
-      * gegen's by() puts missing in a group of its own, which is what byTtre wants: the
+      * wdx_gegen's by() puts missing in a group of its own, which is what byTtre wants: the
       * never-treated ARE one onset group and share one slope
       cap drop `ccrsdg'
       cap drop `ccrng'
-      qui gegen double `ccrsdg' = sd(`contreat')    if `esamp' & `tcell' == 0, by(`ccrby')
-      qui gegen double `ccrng'  = count(`contreat') if `esamp' & `tcell' == 0, by(`ccrby')
+      qui wdx_gegen double `ccrsdg' = sd(`contreat')    if `esamp' & `tcell' == 0, by(`ccrby')
+      qui wdx_gegen double `ccrng'  = count(`contreat') if `esamp' & `tcell' == 0, by(`ccrby')
       qui count if `esamp' & `tcell' == 0 & (`ccrng' < 2 | `ccrsdg' >= . | `ccrsdg' <= `ccrtol'*`ccrsd')
       if r(N) == 0 continue
       cap drop `ccrtag'
-      qui gegen byte `ccrtag' = tag(`ccrby') if `esamp' & `tcell' == 0 & (`ccrng' < 2 | `ccrsdg' >= . | `ccrsdg' <= `ccrtol'*`ccrsd')
+      qui wdx_gegen byte `ccrtag' = tag(`ccrby') if `esamp' & `tcell' == 0 & (`ccrng' < 2 | `ccrsdg' >= . | `ccrsdg' <= `ccrtol'*`ccrsd')
       qui count if `ccrtag' == 1
       local ccrn = r(N)
-      qui gstats sum `ccrby' if `ccrtag' == 1, meanonly
+      qui wdx_gstats sum `ccrby' if `ccrtag' == 1, meanonly
       local ccrgrp = r(min)
       local ccrlist
       if "`ccrt'" == "byTime" {
-        qui glevelsof `ccrby' if `ccrtag' == 1, clean local(ccrlist)
+        qui wdx_glevelsof `ccrby' if `ccrtag' == 1, clean local(ccrlist)
       }
       local ccrtype `ccrt'
       local fail 1
@@ -14026,9 +14022,9 @@ version 16.0
     tempvar bctr bcref bchas bcsd bcn
     qui gen byte `bctr' = (`tvar' < .) & `esamp'
     qui gen byte `bcref' = (`tcell' == 0) if `bctr'
-    qui gegen byte `bchas' = max(`bcref') if `bctr', by(`iorig')
-    qui gegen double `bcsd' = sd(`contreat') if `bctr' & `tcell' == 0, by(`iorig')
-    qui gegen double `bcn' = count(`contreat') if `bctr' & `tcell' == 0, by(`iorig')
+    qui wdx_gegen byte `bchas' = max(`bcref') if `bctr', by(`iorig')
+    qui wdx_gegen double `bcsd' = sd(`contreat') if `bctr' & `tcell' == 0, by(`iorig')
+    qui wdx_gegen double `bcn' = count(`contreat') if `bctr' & `tcell' == 0, by(`iorig')
     local fail 0
     tempname bcmin bcsamp
     scalar `bcmin' = .
@@ -14037,17 +14033,17 @@ version 16.0
     * above it, so an exact-zero test would pass a whole band of runs that are just as wrong.
     * it is the same relative tolerance the ccref screen uses, so the two move together by
     * construction
-    qui gstats sum `contreat' if `esamp'
+    qui wdx_gstats sum `contreat' if `esamp'
     scalar `bcsamp' = r(sd)
     if `bcsamp' >= . | `bcsamp' <= 0 scalar `bcsamp' = 0
     qui count if `bctr' & `bchas' == 0
     if r(N) > 0 {
-      qui gstats sum `iorig' if `bctr' & `bchas' == 0, meanonly
+      qui wdx_gstats sum `iorig' if `bctr' & `bchas' == 0, meanonly
       scalar `bcmin' = r(min)
     }
     qui count if `bctr' & `bcref' == 1 & (`bcn' < 2 | `bcsd' <= 1e-5*`bcsamp' | `bcsd' >= .)
     if r(N) > 0 {
-      qui gstats sum `iorig' if `bctr' & `bcref' == 1 & (`bcn' < 2 | `bcsd' <= 1e-5*`bcsamp' | `bcsd' >= .), meanonly
+      qui wdx_gstats sum `iorig' if `bctr' & `bcref' == 1 & (`bcn' < 2 | `bcsd' <= 1e-5*`bcsamp' | `bcsd' >= .), meanonly
       if r(min) < `bcmin' scalar `bcmin' = r(min)
     }
     if `bcmin' < . {
@@ -14608,18 +14604,18 @@ version 16.0
     * families are exactly ES_att, ES_att_it, ES_ame, ES_ame_it; non-event-study rows carry
     * a missing relyr and are what this drop removes. The planted reference observation is
     * given rownamesvar == "reference" precisely so the restriction inside each twoway puts
-    * the shared zero on every family's figure - plant it above this glevelsof and
+    * the shared zero on every family's figure - plant it above this wdx_glevelsof and
     * "reference" becomes a graph type in its own right, and wooldid draws a fifth
     * one-point figure and saves it under the user's saveplots stem
     qui drop if relyr == .
-    qui glevelsof(rownamesvar), clean local(graphtypes)
+    qui wdx_glevelsof(rownamesvar), clean local(graphtypes)
     qui gen postperiod =  relyr >= 0
     keep   postperiod relyr  estimate lb ub rownamesvar
 
     * add the pre treatment observation / reference period
     if "`esfixedbaseperiod'" == "" {
       local newN = _N + 1
-      qui gstats sum relyr, meanonly
+      qui wdx_gstats sum relyr, meanonly
       local max = r(max)
       local min = r(min)
       local initialflagt = r(min) - 1
@@ -14652,7 +14648,7 @@ version 16.0
 
     }
     else{
-      qui   gstats sum relyr, meanonly
+      qui   wdx_gstats sum relyr, meanonly
       local max = r(max)
       local min = r(min)
       local newN = _N + 1
@@ -14683,7 +14679,7 @@ version 16.0
 
 
     local xlineinserter
-    qui   gstats sum relyr, meanonly
+    qui   wdx_gstats sum relyr, meanonly
     if r(min) < 0 local xlineinserter xline(-0.5,   lpattern(dash) lcolor(black))
 
     * inject elasticity info
@@ -14777,7 +14773,7 @@ version 16.0
           qui replace rownamesvar=`"`: word `i' of `names''"' in `i'
         }
         qui drop if relyr == .
-        qui glevelsof(rownamesvar), clean local(graphtypes)
+        qui wdx_glevelsof(rownamesvar), clean local(graphtypes)
         qui gen postperiod =  relyr >= 0
         keep  rownamesvar postperiod relyr  estimate lb ub
         * the horizons the subgroup table dropped (wooldid_esplant)
@@ -14786,7 +14782,7 @@ version 16.0
         * add the pre treatment observation
         if "`esfixedbaseperiod'" == "" {
           local newN = _N + 1
-          qui   gstats sum relyr, meanonly
+          qui   wdx_gstats sum relyr, meanonly
           local max = r(max)
           local min = r(min)
           local initialflagt = r(min) - 1
@@ -14804,7 +14800,7 @@ version 16.0
             local xlabelstarter `xlabelstarter' )
         }
         else{
-          qui   gstats sum relyr, meanonly
+          qui   wdx_gstats sum relyr, meanonly
           local max = r(max)
           local min = r(min)
           local newN = _N + 1
@@ -17976,4 +17972,1228 @@ real scalar wooldid_wtcl(string scalar s)
   }
   return(ustrregexm(t, "\[\s*[A-Za-z]+\s*="))
 }
+end
+
+* ======================== appended: wdx_mata.do ========================
+* ============================================================================
+* wooldid's group and summary helpers, in Mata on ftools and in official Stata
+*
+* WHAT IT IS. The five commands wooldid calls as wdx_gegen, wdx_gstats, wdx_glevelsof,
+* wdx_gquantiles and wdx_gcollapse (each with the call interface of the gtools command of
+* the same name minus "wdx_", restricted to the forms wooldid uses), implemented with
+*   gegen      : hand-written Mata on ftools' factor() class (wdx_gegen_m); keys that mix
+*                string and numeric variables, which factor() refuses, fall back to official
+*                Stata by-group code (wdx__gegen_v and helpers, unreachable from wooldid)
+*   gstats sum : official summarize; probability weights use analytic-weight
+*                descriptive statistics, and defined constant-sample SDs are exactly zero
+*   glevelsof  : factor() with saved keys (wdx_levels_m), gtools' %.16g level format
+*   gquantiles : official _pctile / xtile cutpoints for every weight type;
+*                vectorized bin assignment (by(): contiguous group blocks)
+*   gcollapse  : (sum)/(min) ..., by() merge [replace] via factor() (wdx_gcollapse_m)
+*
+* DEPENDENCIES
+*   - ftools (Sergio Correia): the Mata class Factor and its constructor factor(), from
+*     ftools_main.mata, compiled here from ftools.mata (findfile) unless factor() already
+*     exists. Members used: levels, num_levels, num_obs, keys, info, p, panelsetup(), and
+*     is_sorted, counts (written), method; factor(vars, touse, 0, "", 1, 0, ., save_keys), touse
+*     either a 0/1 variable name or an observation index vector (the latter is called "an
+*     undocumented feature" in ftools_main.mata itself). Tested ONLY with ftools 2.49.1
+*     (08aug2023). reghdfe already requires ftools.
+*   - Stata: the rclass implementations (wdx__gegen, wdx__gstats, wdx__glevelsof,
+*     wdx__gquantiles, wdx__gcollapse) declare -version 16-; the dispatchers and helpers
+*     declare none and run under the caller's version (wooldid.ado: version 16.0). Tested
+*     on Stata 18 and 19 (MP), also under -version 16-; Stata 16 and 17 are untested.
+*   - NOT needed: gtools, moremata.
+*
+* TUNING AND TEST GLOBALS (read by the code; leave them empty; values are NOT validated -
+* anything outside the listed values is undefined behaviour)
+*   WDX_MATA_ROUTE   : loop | select | panel - force the group route of every grouped gegen
+*                      max/min/total/count/count(1)/sd and gcollapse item (default: auto,
+*                      see the Mata section). "sort" is valid only through WDX_MATA_MINMAX.
+*   WDX_MATA_MINMAX  : loop | select | panel | sort - force the route of min/max only
+*                      (gegen max/min, gcollapse (min)); "sort" = the order()-based
+*                      variant (wdx_grp_minmax). Takes precedence over WDX_MATA_ROUTE there.
+*   WDX_ROUTELOG     : "1" -> every call appends route tags to $WDX_ROUTES (tests: shows
+*                      which code path ran): m:<fcn>:<route>:a<allin>:G<1|n> for gegen,
+*                      c:mata:<stat>:<route> per gcollapse item, v:<fcn>:... for the
+*                      vanilla fallback
+*
+* KNOWN DIFFERENCES FROM GTOOLS
+*   - not reproduced, read by no wooldid site: gegen and glevelsof r(minJ)/r(maxJ) (r(N),
+*     r(J) are returned); gquantiles r() other than _pctile's r(r#); gcollapse r(); gstats
+*     r(smallest#)/r(largest#), the detail block of an option-less gstats call, and gstats'
+*     exact r(skewness)/r(kurtosis) (summarize's are returned, <= 1.6e-15 relative apart)
+*   - weighted quantiles intentionally follow native Stata, including its boundary
+*     arithmetic. This can change dose bins and identification relative to gtools.
+*   - aw/pw SDs are scale invariant; fw SDs follow expanded-data semantics. Native
+*     aw sums are raw weighted sums; pw N counts rows, not total weight. Higher
+*     precision native summary arithmetic replaces gtools' data-order accumulation.
+*   - exact-constant SD is zero when variance is defined; singleton SD remains missing
+*     except fw samples representing two or more copies of a constant observation.
+*   - min/max of a group with no usable source value is system missing (.), as in egen
+*     and collapse; gtools can return an extended missing code there
+*   - gstats on a non-empty sample whose variable is all missing: gtools posts
+*     r(sum_w) = r(mean) = r(min) = r(max) = .; here r(sum_w) = 0 and mean/min/max are not
+*     posted (as summarize); wooldid's reads are expression-style, giving . either way
+*   - gcollapse ..., merge replace recasting a float target to double: gtools moves
+*     it to the end of the dataset, here it stays in place (wooldid's targets are double)
+*   - large keys: gtools merges distinct keys spanning more than 2^53, factor() does not.
+*     Small-range integer keys above 2^53 in magnitude make factor() exit r(3301) or, when
+*     the key takes a single value, return a wrong group() number or glevelsof level; a
+*     missing key value with a maximum at or above 2^53 exits r(3498). Only a key (an id)
+*     stored as a double at or above 2^53 reaches this. glevelsof formats |x| >= 1e16 with
+*     %.16g, as gtools does
+*
+* Programs: the dispatchers wdx_gegen wdx_gstats wdx_glevelsof wdx_gquantiles wdx_gcollapse
+* (NOT rclass: the r() of their rclass implementations wdx__* stays standing for the caller;
+* an rclass program that returns nothing clears r(), as gtools does). Mata: wdx_*().
+* ============================================================================
+
+* ftools' Mata (class Factor) must exist before this file's Mata compiles. In a fresh
+* session nothing has defined it yet (no lftools.mlib is installed); a second include in
+* do-file context would fail r(3000), hence the guard.
+cap mata: mata describe factor()
+if _rc {
+	qui findfile ftools.mata
+	qui do "`r(fn)'"
+}
+cap mata: mata drop wdx_*()
+
+* Every implementation runs through wdx__call (inlined in wdx_glevelsof), which restores
+* c(sortrngstate): sorting (sortpreserve programs, summarize detail, _pctile, xtile)
+* advances Stata's sort-tie RNG, and wooldid's own later sorts with ties must see the state
+* they would see without these calls. Output follows the caller's quietly state.
+cap program drop wdx__call
+program wdx__call
+	local wdx_srs `c(sortrngstate)'
+	if c(noisily) cap noi `macval(0)'
+	else cap `macval(0)'
+	local rc = _rc
+	if "`wdx_srs'" != "" set sortrngstate `wdx_srs'
+	if `rc' exit `rc'
+end
+
+* 1 if the data are sorted by the keys (they are a prefix of the sortedby list), or there
+* are no keys; returned in the caller's local wdx_srt
+* (used only by the vanilla fallback of wdx__gegen: wdx__gegen_v)
+cap program drop wdx__issorted
+program wdx__issorted
+	local keys : list retokenize 0
+	local k : word count `keys'
+	local srt 1
+	if `k' > 0 {
+		local sb : sortedby
+		local srt 0
+		if `: word count `sb'' >= `k' {
+			local pre
+			forvalues i = 1/`k' {
+				local pre `pre' `: word `i' of `sb''
+			}
+			local srt = ("`pre'" == "`keys'")
+		}
+	}
+	c_local wdx_srt `srt'
+end
+
+* ---------------------------------------------------------------------------- gegen
+cap program drop wdx_gegen
+program wdx_gegen
+	wdx__call wdx__gegen `macval(0)'
+end
+
+cap program drop wdx__gegen
+program wdx__gegen, rclass
+	version 16
+	local be mata
+	* the parse below copies gegen's own gettoken sequence
+	gettoken type 0 : 0, parse(" =(")
+	gettoken name 0 : 0, parse(" =(")
+	local retype 0
+	if `"`name'"' == "=" {
+		local name `"`type'"'
+		local type
+		local retype 1
+	}
+	else {
+		gettoken eqsign 0 : 0, parse(" =(")
+		if `"`eqsign'"' != "=" error 198
+	}
+	confirm name `name'
+	confirm new variable `name'
+	gettoken fcn  0 : 0, parse(" =(")
+	gettoken args 0 : 0, parse(" ,") match(par)
+	local fcn `fcn'
+	if `"`par'"' != "(" exit 198
+	if "`fcn'" == "sum" local fcn total
+	if "`fcn'" == "count" & `"`args'"' == "1" local fcn count1
+	if !inlist("`fcn'", "max", "min", "total", "count", "count1", "sd", "tag", "group", "nunique") {
+		di as err "wdx shim: gegen function `fcn'() is not implemented"
+		exit 198
+	}
+	syntax [if] [, by(varlist)]
+	marksample touse, novarlist
+	* allin: every row is in the sample (no if; tag/group may still lose rows to markout)
+	local allin = (`"`if'"' == "" & !inlist("`fcn'", "tag", "group"))
+	local byv `by'
+	if inlist("`fcn'", "tag", "group") {
+		if "`by'" != "" {
+			di as err "egen ... `fcn'() may not be combined with with by"
+			exit 190
+		}
+		unab byv : `args'
+		* without -missing-, rows with a missing key are outside the tag/group sample
+		markout `touse' `byv', strok
+	}
+	* source: a single token that is exactly a variable in memory is used as is (gegen's
+	* sametype case); anything else is generated into a double temporary, which is then
+	* missing outside the sample (gen = 1)
+	local sametype 0
+	local gen 0
+	local src
+	if !inlist("`fcn'", "tag", "group", "count1") {
+		local isvar 0
+		if `: list sizeof args' == 1 {
+			unab memvars : _all
+			local isvar : list args in memvars
+		}
+		if `isvar' {
+			confirm numeric variable `args'
+			local src `args'
+			local sametype 1
+		}
+		else {
+			tempvar src
+			qui gen double `src' = `args' if `touse'
+			local gen 1
+		}
+	}
+	* target type: gegen's rules (parse_target_type and the tag/group/count branch)
+	local ctype `c(type)'
+	if `retype' {
+		if inlist("`fcn'", "tag", "group", "count1") local type `ctype'
+		else if "`fcn'" == "total" local type double
+		else if inlist("`fcn'", "max", "min") local type = cond(`sametype', "`: type `src''", "`ctype'")
+		else if inlist("`fcn'", "count", "nunique") local type = cond(_N < maxlong(), "long", "double")
+		else if "`fcn'" == "sd" local type = cond("`: type `src''" == "double", "double", "`ctype'")
+	}
+	if inlist("`fcn'", "group", "count1") {
+		if _N >= maxbyte() & _N < 2^24 & "`type'" == "byte" local type int
+		else if _N >= 2^24 & _N < maxlong() & inlist("`type'", "byte", "int", "float") local type long
+		else if _N >= maxlong() & "`type'" != "double" local type double
+	}
+	* ftools' factor() refuses keys that mix string and numeric variables (r(999)); gegen
+	* accepts them. Not reachable from wooldid (every multi-variable key is numeric), but such
+	* a call is done the vanilla way (wdx__gegen_v, below) rather than failing (nunique
+	* hashes the keys together with its numeric source). be is mata unless this sets it
+	local keyset `byv'
+	if "`fcn'" == "nunique" local keyset `byv' `src'
+	if "`be'" != "vanilla" & `: list sizeof keyset' > 1 {
+		local nstr 0
+		foreach v of local keyset {
+			if substr("`: type `v''", 1, 3) == "str" local ++nstr
+		}
+		if `nstr' > 0 & `nstr' < `: list sizeof keyset' local be vanilla
+	}
+	local opts fcn(`fcn') type(`type') name(`name') touse(`touse') src(`src') by(`byv') allin(`allin') gen(`gen')
+	if "`be'" == "vanilla" {
+		wdx__gegen_v, `opts'
+		exit
+	}
+	* mata: the empty sample is detected inside (wdx_empty)
+	local wdx_empty 0
+	mata: wdx_gegen_m("`fcn'", "`src'", "`byv'", "`touse'", "`name'", "`type'", `allin', `"$WDX_MATA_ROUTE"', `"$WDX_MATA_MINMAX"')
+	if `wdx_empty' exit
+	* r(minJ)/r(maxJ) are not returned: the group counts are not computed unless a
+	* route needs them (factor(..., count_levels = 0)); no wooldid site reads gegen's r()
+	return scalar N    = `wdx_N'
+	return scalar J    = `wdx_J'
+end
+
+* VANILLA FALLBACK: wdx__gegen calls wdx__gegen_v only for keys that
+* mix string and numeric variables (factor() refuses them). The programs wdx__gegen_v,
+* wdx__gegen_vs, wdx__gegen_vc and wdx__issorted implement the vanilla fallback.
+* The data are sorted only when they are not already sorted by the keys (by(),
+* or the tag()/group() variables; for nunique() the keys plus the source) and there are
+* keys at all. Then one sortpreserve program sorts by the keys alone - with -stable- where
+* the row order inside a group matters (total and sd sum in data order, tag takes the
+* first row in data order); max/min/count/count(1)/group/nunique do not depend on it. Rows
+* outside the sample stay interleaved, so every formula masks them out (wdx__gegen_vc).
+* max/min ignore every missing code and return system missing when a group has
+* no usable source value, following native egen's defaults.
+cap program drop wdx__gegen_v
+program wdx__gegen_v
+	syntax , fcn(string) type(string) name(string) touse(string) [src(string) by(string) allin(integer 0) gen(integer 0)]
+	local keys `by'
+	if "`fcn'" == "nunique" local keys `by' `src'
+	local opts fcn(`fcn') type(`type') name(`name') touse(`touse') src(`src') by(`by') allin(`allin') gen(`gen')
+	wdx__issorted `keys'
+	if `wdx_srt' {
+		if `"$WDX_ROUTELOG"' == "1" global WDX_ROUTES $WDX_ROUTES v:`fcn':sorted:a`allin'
+		wdx__gegen_vc, `opts'
+	}
+	else {
+		local stable = inlist("`fcn'", "total", "sd", "tag")
+		if `"$WDX_ROUTELOG"' == "1" global WDX_ROUTES $WDX_ROUTES v:`fcn':sort`stable':a`allin'
+		wdx__gegen_vs, keys(`keys') stable(`stable') `opts'
+	}
+end
+
+cap program drop wdx__gegen_vs
+program wdx__gegen_vs, sortpreserve
+	syntax , keys(string) stable(integer) *
+	if `stable' sort `keys', stable
+	else sort `keys'
+	wdx__gegen_vc, `options'
+end
+
+* the by-group formulas; the data are sorted by the keys (by, or by + src for nunique).
+* ms is the source masked to the sample (a generated source is missing outside it already)
+cap program drop wdx__gegen_vc
+program wdx__gegen_vc
+	syntax , fcn(string) type(string) name(string) touse(string) [src(string) by(string) allin(integer 0) gen(integer 0)]
+	local byp
+	if "`by'" != "" local byp by `by':
+	local ift if `touse'
+	if `allin' local ift
+	local ms `src'
+	if !`gen' & !`allin' & "`src'" != "" local ms cond(`touse', `src', .)
+	tempvar x m t
+	if "`fcn'" == "tag" {
+		if `allin' qui `byp' gen `type' `name' = (_n == 1)
+		else qui `byp' gen `type' `name' = (`touse' & sum(`touse') == 1)
+	}
+	else if "`fcn'" == "group" {
+		if `allin' qui `byp' gen byte `t' = (_n == 1)
+		else qui `byp' gen byte `t' = (`touse' & sum(`touse') == 1)
+		qui gen double `x' = sum(`t')
+		qui gen `type' `name' = `x' `ift'
+	}
+	else if "`fcn'" == "count1" {
+		if `allin' qui `byp' gen `type' `name' = _N
+		else {
+			qui `byp' gen double `x' = sum(`touse')
+			qui `byp' gen `type' `name' = `x'[_N] if `touse'
+		}
+	}
+	else if "`fcn'" == "nunique" {
+		* the first sample row of each (by, value) pair, then their number per by-group
+		if `allin' qui by `by' `src': gen byte `t' = (_n == 1)
+		else qui by `by' `src': gen byte `t' = (`touse' & sum(`touse') == 1)
+		qui `byp' gen double `x' = sum(`t')
+		qui `byp' gen `type' `name' = `x'[_N] `ift'
+	}
+	else if inlist("`fcn'", "max", "min") {
+		* running extreme; under by, x[_n - 1] is missing on a group's first row and
+		* max()/min() ignore missing values
+		qui gen double `x' = `ms'
+		qui `byp' replace `x' = `fcn'(`x', `x'[_n - 1])
+		qui `byp' gen `type' `name' = `x'[_N] `ift'
+	}
+	else if "`fcn'" == "total" {
+		qui `byp' gen double `x' = sum(`ms')
+		qui `byp' gen `type' `name' = `x'[_N] `ift'
+	}
+	else if "`fcn'" == "count" {
+		qui `byp' gen double `x' = sum(`ms' < .)
+		qui `byp' gen `type' `name' = `x'[_N] `ift'
+	}
+	else if "`fcn'" == "sd" {
+		* centred two-pass, as egen's _gsd
+		qui `byp' gen double `m' = sum(`ms') / sum(`ms' < .)
+		qui `byp' gen double `x' = cond(sum(`ms' < .) > 1, sum((`ms' - `m'[_N])^2) / (sum(`ms' < .) - 1), .)
+		qui `byp' gen `type' `name' = sqrt(`x'[_N]) `ift'
+		* an exactly constant group has sd 0, as on the Mata routes
+		tempvar lo hi
+		qui gen double `lo' = `ms'
+		qui gen double `hi' = `ms'
+		qui `byp' replace `lo' = min(`lo', `lo'[_n - 1])
+		qui `byp' replace `hi' = max(`hi', `hi'[_n - 1])
+		qui `byp' replace `name' = 0 if `name' < . & `lo'[_N] == `hi'[_N]
+	}
+end
+
+* ---------------------------------------------------------------------------- gstats
+cap program drop wdx_gstats
+program wdx_gstats
+	wdx__call wdx__gstats `macval(0)'
+end
+
+* Descriptive statistics follow official summarize. Probability weights are mapped
+* to analytic weights for this descriptive calculation: N counts usable rows and
+* Var = N / ((N-1)*sum(w)) * sum(w*(x-mean)^2), invariant to weight rescaling.
+* This is a descriptive SD, not a survey-design standard error. Frequency weights
+* retain native replication semantics. All sums, percentiles, and empty-sample
+* returns are native; no gtools arithmetic or missing-SD quirks are reproduced.
+* Exactly constant samples with a defined variance are set to exact zero, because
+* a rounded positive SD can otherwise alter wooldid's identification decisions.
+cap program drop wdx__gstats
+program wdx__gstats, rclass
+	version 16
+	gettoken sub 0 : 0
+	if !inlist("`sub'", "sum", "summ", "summa", "summar", "summari", "summariz", "summarize", "su") {
+		di as err "wdx shim: gstats `sub' is not implemented"
+		exit 198
+	}
+	syntax varname(numeric) [aw pw fw iw] [if] [, MEANonly NODetail Detail]
+	local mode = cond("`meanonly'" != "", "meanonly", cond("`detail'" != "", "detail", "default"))
+	local wgt
+	if "`weight'" == "pweight" local wgt [aweight`exp']
+	else if "`weight'" != "" local wgt [`weight'`exp']
+	if "`mode'" == "meanonly" qui summarize `varlist' `wgt' `if', meanonly
+	else if "`mode'" == "detail" qui summarize `varlist' `wgt' `if', detail
+	else qui summarize `varlist' `wgt' `if'
+	local nobs = r(N)
+	local zerovar 0
+	if "`mode'" != "meanonly" & `nobs' > 0 {
+		local zerovar = (r(Var) < . & r(min) == r(max))
+	}
+	return add
+	if `zerovar' {
+		return scalar Var = 0
+		return scalar sd = 0
+	}
+	if `nobs' > 0 {
+		return scalar J = 1
+		return scalar minJ = `nobs'
+		return scalar maxJ = `nobs'
+	}
+end
+
+* ---------------------------------------------------------------------------- glevelsof
+* local() is a c_local into glevelsof's caller, which is this dispatcher, so it is collected
+* in `wdxl' and re-exported. glevelsof leaves the caller's local untouched when the sample
+* is empty (or has only missing values without -missing-): the sentinel detects that.
+cap program drop wdx_glevelsof
+program wdx_glevelsof
+	syntax anything [if] [in] [, LOCal(str) *]
+	local wdxl "__wdx_unset__"
+	* wdx__call inlined: wdx__glevelsof's c_local must land in this program
+	local wdx_srs `c(sortrngstate)'
+	if c(noisily) cap noi wdx__glevelsof `anything' `if' `in', `options' local(wdxl)
+	else cap wdx__glevelsof `anything' `if' `in', `options' local(wdxl)
+	local rc = _rc
+	if "`wdx_srs'" != "" set sortrngstate `wdx_srs'
+	if `rc' exit `rc'
+	if `"`local'"' != "" & `"`macval(wdxl)'"' != "__wdx_unset__" c_local `local' : copy local wdxl
+end
+
+cap program drop wdx__glevelsof
+program wdx__glevelsof, rclass
+	version 16
+	syntax anything [if] [, Clean MISSing LOCal(str)]
+	local anything = strtrim(`"`anything'"')
+	if substr(`"`anything'"', 1, 1) == "(" & substr(`"`anything'"', -1, 1) == ")" {
+		local anything = substr(`"`anything'"', 2, strlen(`"`anything'"') - 2)
+	}
+	unab v : `anything'
+	if `: list sizeof v' != 1 {
+		di as err "wdx shim: glevelsof takes one variable here"
+		exit 198
+	}
+	if _N < 1 {
+		di as err "no observations"
+		exit 2000
+	}
+	marksample touse, novarlist strok
+	if "`missing'" == "" markout `touse' `v', strok
+	qui count if `touse'
+	if r(N) == 0 {
+		di as txt "(no observations)"
+		exit
+	}
+	local isnum = (substr("`: type `v''", 1, 3) != "str")
+	mata: wdx_levels_m("`v'", "`touse'", `isnum', "`clean'" != "")
+	* r(minJ)/r(maxJ) are not returned (factor(..., count_levels = 0)); no site
+	* reads glevelsof's r()
+	return scalar N    = `wdx_N'
+	return scalar J    = `wdx_J'
+	return local levels `"`vals'"'
+	return local sep " "
+	return local colsep " | "
+	c_local `local' : copy local vals
+end
+
+* ---------------------------------------------------------------------------- gquantiles
+cap program drop wdx_gquantiles
+program wdx_gquantiles
+	wdx__call wdx__gquantiles `macval(0)'
+end
+
+* Native Stata _pctile defines every cutoff, including weighted near-tie rules.
+* Bins use xtile's rule 1 + #{cutpoints < x}, so equality stays in the lower bin.
+* Unlike native xtile, small groups may request more than N+1 bins: _pctile supports
+* those cutpoints, and wooldid's grouped lattice retains this existing capability.
+* Grouped calls sort once and use contiguous blocks; no repeated whole-data xtile sort.
+* Only r(r#) is needed by wooldid for _pctile.
+cap program drop wdx__gquantiles
+program wdx__gquantiles, rclass
+	version 16
+	syntax anything(equalok) [aw pw fw] [if] , [_pctile XTILE NQuantiles(integer 2) by(varlist)]
+	local wgt
+	if "`weight'" != "" local wgt [`weight'`exp']
+	marksample touse, novarlist
+	if "`_pctile'" != "" {
+		if "`by'" != "" error 198
+		local src `anything'
+	}
+	else {
+		if "`xtile'" == "" error 198
+		gettoken newv rest : anything, parse("= ")
+		gettoken eqs rest : rest, parse("= ")
+		if `"`eqs'"' != "=" error 198
+		confirm new variable `newv'
+		local src `rest'
+	}
+	if `nquantiles' < 2 error 198
+	* no usable observation: gquantiles exits r(2000) and prints nothing (official _pctile
+	* prints "no observations" and exits 0, official xtile exits 198)
+	qui count if `touse' & !missing(`src')
+	local nuse = r(N)
+	if `nuse' == 0 exit 2000
+	if "`_pctile'" != "" {
+		_pctile `anything' `wgt' `if', nquantiles(`nquantiles')
+		return add
+		exit
+	}
+	local qtype = cond(`nquantiles' < maxbyte(), "byte", cond(`nquantiles' < maxint(), "int", cond(`nquantiles' < maxlong(), "long", "double")))
+	if "`by'" == "" {
+		* A single native-cutpoint block needs no grouping or sort.
+		wdx__xtile_by, newv(`newv') src(`rest') touse(`touse') nq(`nquantiles') qtype(`qtype') wtype(`weight') wexp(`exp')
+	}
+	else {
+		wdx__xtile_by, newv(`newv') src(`rest') touse(`touse') nq(`nquantiles') by(`by') qtype(`qtype') wtype(`weight') wexp(`exp')
+	}
+end
+
+cap program drop wdx__xtile_by
+program wdx__xtile_by, sortpreserve
+	syntax , newv(name) src(string) touse(string) nq(integer) qtype(string) [by(string) wtype(string) wexp(string)]
+	tempvar s st q wv
+	qui gen double `s' = `src' if `touse'
+	qui gen `qtype' `newv' = .
+	local wgt
+	if "`wtype'" != "" {
+		qui gen double `wv' `wexp' if `touse'
+		local wgt [`wtype' = `wv']
+	}
+	else local wv
+	if "`by'" == "" {
+		* Source and weights are missing outside the sample, so this one block can
+		* span all rows without sorting or changing the native percentile sample.
+		qui gen byte `st' = (_n == 1)
+	}
+	else {
+		sort `touse' `by'
+		qui by `touse' `by': gen byte `st' = (_n == 1) & `touse'
+	}
+	mata: wdx_xtile_blocks("`st'", "`s'", "`q'", "`newv'", `"`wgt'"', "`wv'", `nq')
+end
+
+* ---------------------------------------------------------------------------- gcollapse
+cap program drop wdx_gcollapse
+program wdx_gcollapse
+	wdx__call wdx__gcollapse `macval(0)'
+end
+
+* subset: (sum)/(min) items, [target =] source, by(), merge, [replace]; no if/in/weights.
+* gcollapse merge semantics reproduced: every row gets its group's value; an existing
+* target (replace) is recast to the result type (sum: double; min: source type) and keeps
+* its format; labels "(stat) source". gcollapse's r() (N k width changed) is not returned.
+cap program drop wdx__gcollapse
+program wdx__gcollapse, rclass
+	version 16
+	syntax anything(equalok) , by(varlist) MERGE [REPLACE]
+	local spec = ustrregexra(`"`anything'"', "\s*=\s*", "=")
+	local stat
+	local items 0
+	foreach tok of local spec {
+		if regexm(`"`tok'"', "^\((.+)\)$") {
+			local stat = regexs(1)
+			if !inlist("`stat'", "sum", "min") {
+				di as err "wdx shim: gcollapse (`stat') is not implemented"
+				exit 198
+			}
+			continue
+		}
+		if "`stat'" == "" error 198
+		if strpos(`"`tok'"', "=") {
+			gettoken tg sv : tok, parse("=")
+			local sv = substr(`"`sv'"', 2, .)
+			unab sv : `sv', max(1)
+			local srcs `sv'
+			local tgts `tg'
+		}
+		else {
+			unab srcs : `tok'
+			local tgts `srcs'
+		}
+		foreach sv of local srcs {
+			gettoken tg tgts : tgts
+			if "`tg'" == "" local tg `sv'
+			local ++items
+			local st`items' `stat'
+			local sv`items' `sv'
+			local tg`items' `tg'
+			cap confirm new variable `tg'
+			local ex`items' = (_rc != 0)
+			if `ex`items'' & "`replace'" == "" {
+				di as err "variable `tg' already exists; use -replace-"
+				exit 110
+			}
+			local ty`items' = cond("`stat'" == "sum", "double", "`: type `sv''")
+			local fm`items' : format `sv'
+		}
+	}
+	* results into temporaries first (a target may be its own source)
+	forvalues j = 1/`items' {
+		tempvar r`j'
+		local rl `rl' `r`j''
+		local sl `sl' `sv`j''
+		local stl `stl' `st`j''
+		local tyl `tyl' `ty`j''
+	}
+	mata: wdx_gcollapse_m("`by'", "`stl'", "`sl'", "`rl'", "`tyl'", `"$WDX_MATA_ROUTE"', `"$WDX_MATA_MINMAX"')
+	forvalues j = 1/`items' {
+		if `ex`j'' {
+			local fmt : format `tg`j''
+			if "`: type `tg`j'''" != "`ty`j''" qui recast `ty`j'' `tg`j''
+			qui replace `tg`j'' = `r`j''
+			drop `r`j''
+			format `tg`j'' `fmt'
+		}
+		else {
+			if "`: type `r`j'''" != "`ty`j''" qui recast `ty`j'' `r`j''
+			rename `r`j'' `tg`j''
+			format `tg`j'' `fm`j''
+		}
+		label variable `tg`j'' "(`st`j'') `sv`j''"
+	}
+end
+
+* ---------------------------------------------------------------------------- Mata
+mata:
+mata set matastrict on
+
+// ---- group routes of the mata backend. The rows are split into groups by F.levels (1..G).
+//   panel  : contiguous blocks. Free when the data are sorted by the keys (F.is_sorted: the
+//            block bounds are the runs of the level vector); otherwise a stable counting
+//            sort first (ftools' F.panelsetup(), an interpreted pass). panelsum() per block
+//            for sums; max()/min() over each block (one interpreted step per group)
+//   select : one compiled pass per group (selectindex(lev :== g)); wins for few groups
+//   loop   : one interpreted pass over the rows, accumulating into G slots in data order
+// Every route sums each group in data order, so sums are the same bit for bit (and equal
+// to gtools' sequential double sums); order() is not stable, so no route sorts by value.
+// Auto choice (design numbers, 1M rows, 1 core, machine contended): sorted -> panel (for
+// min/max only while 3G <= n: ~.3us per block vs ~.1us per row); else G < 30 -> select
+// (~2.9 ms per group per 900k rows vs ~.09 s for the loop); else loop.
+// WDX_MATA_ROUTE forces a route (tests); WDX_MATA_MINMAX forces the min/max route only
+// ("sort" = the order()-based variant, wdx_grp_minmax).
+string scalar wdx_route(real scalar ismm, real scalar srt, real scalar G, real scalar n,
+                        string scalar force)
+{
+	if (force != "") return(force)
+	if (srt & (!ismm | 3 * G <= n)) return("panel")
+	if (G < 30) return("select")
+	return("loop")
+}
+
+// block bounds (G x 2) of a non-decreasing level vector
+real matrix wdx_runs(real colvector lev)
+{
+	real colvector b
+	real scalar n
+	n = rows(lev)
+	if (n == 1) return((1, 1))
+	if (lev[1] == lev[n]) return((1, n))   // one level throughout: a single run
+	b = selectindex(lev[|2 \ n|] :!= lev[|1 \ n - 1|])
+	return(((1 \ (b :+ 1)), (b \ n)))
+}
+
+// group sizes in one interpreted pass (ftools' own counting loop)
+real colvector wdx_counts(real colvector lev, real scalar G)
+{
+	real colvector c
+	real scalar i, j
+	c = J(G, 1, 0)
+	for (i = rows(lev); i; i--) {
+		j = lev[i]
+		c[j] = c[j] + 1
+	}
+	return(c)
+}
+
+// panel view: block bounds info and the permutation p into key order (empty when the data
+// are already in key order)
+void wdx_panel(class Factor scalar F, real colvector lev, real scalar G, real scalar srt,
+               real matrix info, real colvector p)
+{
+	if (srt) {
+		info = wdx_runs(lev)
+		p = J(0, 1, .)
+		return
+	}
+	// (F.is_sorted may be 1 when the level check in the caller found the levels not
+	// monotone; panelsetup() would then skip the permutation)
+	F.is_sorted = 0
+	F.counts = wdx_counts(lev, G)
+	F.panelsetup()
+	info = F.info
+	p = F.p
+}
+
+// group min/max
+real colvector wdx_mm2(real colvector x, real colvector lev, real scalar G, real scalar ismax,
+                       string scalar route, real matrix info, real colvector p)
+{
+	real colvector m, xs, xn
+	real scalar i, n, g
+	if (route == "sort") return(wdx_grp_minmax(x, lev, G, ismax, "sort"))
+	n = rows(x)
+	if (G == 1) m = (ismax ? max(x) : min(x))
+	else if (route == "select") {
+		m = J(G, 1, .)
+		if (ismax) for (g = 1; g <= G; g++) m[g] = max(x[selectindex(lev :== g)])
+		else for (g = 1; g <= G; g++) m[g] = min(x[selectindex(lev :== g)])
+	}
+	else if (route == "panel") {
+		xs = (rows(p) ? x[p] : x)
+		m = J(G, 1, .)
+		if (ismax) for (g = 1; g <= G; g++) m[g] = max(xs[|info[g, 1] \ info[g, 2]|])
+		else for (g = 1; g <= G; g++) m[g] = min(xs[|info[g, 1] \ info[g, 2]|])
+	}
+	else {
+		// running minimum in data order (max as -min(-x)): m starts missing, so v < m[g]
+		// holds for a group's first non-missing v, and a missing v is never stored
+		m = J(G, 1, .)
+		if (ismax) {
+			xn = -x
+			for (i = 1; i <= n; i++) {
+				g = lev[i]
+				if (xn[i] < m[g]) m[g] = xn[i]
+			}
+			m = -m
+		}
+		else {
+			for (i = 1; i <= n; i++) {
+				g = lev[i]
+				if (x[i] < m[g]) m[g] = x[i]
+			}
+		}
+	}
+	// All missing codes are excluded; a group with no usable value retains .
+	return(m)
+}
+
+// group sums of v (missing values already 0), each group in data order
+real colvector wdx_grpsum(real colvector v, real colvector lev, real scalar G,
+                        string scalar route, real matrix info, real colvector p)
+{
+	real colvector s
+	real scalar i, g, n
+	if (G == 1) return(sum(v))
+	if (route == "select") {
+		s = J(G, 1, .)
+		for (g = 1; g <= G; g++) s[g] = sum(v[selectindex(lev :== g)])
+		return(s)
+	}
+	if (route == "loop") {
+		n = rows(v)
+		s = J(G, 1, 0)
+		for (i = 1; i <= n; i++) {
+			g = lev[i]
+			s[g] = s[g] + v[i]
+		}
+		return(s)
+	}
+	return(panelsum(rows(p) ? v[p] : v, info))
+}
+
+// group sizes
+real colvector wdx_gcount(real colvector lev, real scalar G, string scalar route, real matrix info)
+{
+	real colvector c
+	real scalar g
+	if (G == 1) return(rows(lev))
+	if (route == "panel") return(info[., 2] :- info[., 1] :+ 1)
+	if (route == "select") {
+		c = J(G, 1, .)
+		for (g = 1; g <= G; g++) c[g] = sum(lev :== g)
+		return(c)
+	}
+	return(wdx_counts(lev, G))
+}
+
+// group sd: centred two-pass (group mean, then the sum of squared deviations), the
+// same formula on every route
+real colvector wdx_gsd(real colvector x, real colvector lev, real scalar G,
+                       string scalar route, real matrix info, real colvector p)
+{
+	real colvector cnt, s, mu, d, res, idx, xs, xg, first, same
+	real scalar g, i, n, c, m
+	if (G > 1 & route == "select") {
+		res = J(G, 1, .)
+		for (g = 1; g <= G; g++) {
+			xg = x[selectindex(lev :== g)]
+			c = sum(xg :< .)
+			m = sum(editmissing(xg, 0)) / c
+			d = editmissing(xg :- m, 0)
+			s = sum(d :* d)
+			res[g] = (c < 2 ? . : (min(xg) == max(xg) ? 0 : sqrt(s / (c - 1))))
+		}
+		return(res)
+	}
+	if (G > 1 & route == "loop") {
+		n = rows(x)
+		cnt = J(G, 1, 0)
+		s = J(G, 1, 0)
+		first = J(G, 1, .)
+		same = J(G, 1, 1)
+		for (i = 1; i <= n; i++) {
+			if (x[i] < .) {
+				g = lev[i]
+				if (first[g] >= .) first[g] = x[i]
+				else if (x[i] != first[g]) same[g] = 0
+				cnt[g] = cnt[g] + 1
+				s[g] = s[g] + x[i]
+			}
+		}
+		mu = s :/ cnt
+		d = editmissing(x :- mu[lev], 0)
+		s = J(G, 1, 0)
+		for (i = 1; i <= n; i++) {
+			g = lev[i]
+			s[g] = s[g] + d[i] * d[i]
+		}
+	}
+	else {
+		xs = (rows(p) ? x[p] : x)
+		cnt = panelsum(xs :< ., info)
+		same = J(G, 1, 0)
+		for (g = 1; g <= G; g++) {
+			if (cnt[g] >= 2) {
+				xg = xs[|info[g, 1] \ info[g, 2]|]
+				same[g] = (min(xg) == max(xg))
+			}
+		}
+		s = panelsum(editmissing(xs, 0), info)
+		mu = s :/ cnt
+		d = editmissing(xs :- wdx_expand(mu, (rows(p) ? lev[p] : lev)), 0)
+		s = panelsum(d :* d, info)
+	}
+	res = sqrt(s :/ (cnt :- 1))
+	// Exact constants are zero even when sum(x)/n rounds away from x.
+	idx = selectindex((cnt :>= 2) :& same)
+	if (length(idx)) res[idx] = J(length(idx), 1, 0)
+	idx = selectindex(cnt :< 2)
+	if (length(idx)) res[idx] = J(length(idx), 1, .)
+	return(res)
+}
+
+// order()-based group min/max (WDX_MATA_MINMAX = sort only), and its loop
+real colvector wdx_grp_minmax(real colvector x, real colvector lev, real scalar G,
+                              real scalar ismax, string scalar meth)
+{
+	real colvector m, sel, o, idx
+	real scalar i, n, v, g
+
+	m = J(G, 1, .)
+	n = rows(x)
+	if (G == 1) return(ismax ? colmax(x) : colmin(x))
+	if (meth == "sort") {
+		sel = selectindex(x :< .)
+		if (length(sel) == 0) return(m)
+		o = order(x[sel], 1)
+		if (!ismax) o = o[rows(o)::1]
+		idx = sel[o]
+		m[lev[idx]] = x[idx]
+		return(m)
+	}
+	if (ismax) {
+		for (i = 1; i <= n; i++) {
+			v = x[i]
+			if (v < .) {
+				g = lev[i]
+				if (m[g] >= . | v > m[g]) m[g] = v
+			}
+		}
+	}
+	else {
+		for (i = 1; i <= n; i++) {
+			v = x[i]
+			g = lev[i]
+			if (v < m[g]) m[g] = v
+		}
+	}
+	return(m)
+}
+
+// first row (in data order) of each level: reverse scatter, last write wins
+real colvector wdx_first_rows(real colvector lev, real scalar G)
+{
+	real colvector first
+	real scalar n
+	n = rows(lev)
+	// a 1x1 target cannot take a vector subscript (as ftools notes for dict[hashes])
+	if (G == 1) return(1)
+	first = J(G, 1, .)
+	first[lev[n::1]] = (n::1)
+	return(first)
+}
+
+// group results (G x 1) out to rows (a 1x1 v indexed by a vector has no fixed shape)
+real colvector wdx_expand(real colvector v, real colvector lev)
+{
+	return(rows(v) == 1 ? J(rows(lev), 1, v) : v[lev])
+}
+
+// 1 if the zeros in z include one with the sign bit set (-0). The bytes of +0 are all 0,
+// so any non-zero 4-byte word marks a -0, whatever the byte order.
+real scalar wdx_negzero(real colvector z)
+{
+	real colvector C
+	real scalar k, a, b
+	string scalar B
+
+	k = length(z)
+	C = bufio()
+	for (a = 1; a <= k; a = a + 1000000) {
+		b = min((k, a + 999999))
+		B = (8 * (b - a + 1)) * char(0)
+		bufput(C, B, 0, "%8z", z[|a \ b|])
+		if (any(bufget(C, B, 0, "%4bu", 1, 2 * (b - a + 1)))) return(1)
+	}
+	return(0)
+}
+
+// factor() for every grouped call, with zeros of both signs in a key grouped by value.
+// ftools' hash-table method (hash1: a non-integer key, an extended missing value in a
+// key, or integer keys of wide range) works on the bytes of the keys, so it puts -0 (e.g.
+// a negative number times 0) and +0 in different groups, depending on the row order;
+// ftools' value-indexed method (hash0), by:, egen and levelsof group by value. Unless
+// hash0 was used, a float or double key that holds a -0 is replaced by a temporary double
+// copy in which every zero is +0, and the factor is rebuilt on the copies. In every other
+// case the first factor is returned untouched. The copies are dropped here (and with the
+// calling program on an error).
+class Factor scalar wdx_factor(string scalar keys, transmorphic tt, real scalar save_keys)
+{
+	class Factor scalar F, F2
+	string rowvector v, tmp
+	string scalar ty
+	real colvector x, zi
+	real scalar j
+
+	F = factor(keys, tt, 0, "", 1, 0, ., save_keys)
+	if (F.method == "hash0") return(F)
+	v = tokens(keys)
+	tmp = J(1, 0, "")
+	for (j = 1; j <= cols(v); j++) {
+		ty = st_vartype(v[j])
+		if (ty != "float" & ty != "double") continue
+		x = st_data(., v[j])
+		zi = selectindex(x :== 0)
+		if (!length(zi)) continue
+		if (!wdx_negzero(x[zi])) continue
+		x[zi] = J(length(zi), 1, 0)
+		v[j] = st_tempname()
+		tmp = tmp, v[j]
+		st_store(., st_addvar("double", v[j]), x)
+	}
+	if (!cols(tmp)) return(F)
+	F2 = factor(invtokens(v), tt, 0, "", 1, 0, ., save_keys)
+	// data sorted by the keys (known to factor() by name only) are sorted by the copies too
+	if (F.is_sorted) F2.is_sorted = 1
+	st_dropvar(st_varindex(tmp))
+	return(F2)
+}
+
+// gegen in Mata: factor(..., count_levels = 0, save_keys = 0) (the
+// group counts cost an interpreted pass; only some routes need them), the sample as an
+// index vector (one read of touse; results stored by index, or whole when every row is
+// in), the routes above; the empty sample is handled here (wdx_empty)
+void wdx_gegen_m(string scalar fcn, string scalar src, string scalar byv,
+                 string scalar touse, string scalar name, string scalar type,
+                 real scalar allin, string scalar force, string scalar mmforce)
+{
+	class Factor scalar F, F2
+	real colvector tidx, x, lev, res, full, first, p, nu, newb, starts, t
+	real matrix info, K
+	real scalar n, N, G, vi, srt, k, G2, ismm
+	string scalar route
+	transmorphic tt
+
+	N = st_nobs()
+	tidx = J(0, 1, .)
+	if (allin) n = N
+	else {
+		tidx = selectindex(st_data(., touse))
+		// length(), not rows(): with one observation st_data() is 1x1, which selectindex()
+		// treats as a row vector, so an empty selection comes back 1x0 (rows() = 1)
+		n = length(tidx)
+		// every row in the sample after all (e.g. tag/group with no if and no missing key):
+		// whole-column reads and stores
+		if (n == N & N > 0) {
+			allin = 1
+			tidx = J(0, 1, .)
+		}
+	}
+	if (n == 0) {
+		// no observation: the variable exists, 0 for tag, missing otherwise (as gegen)
+		vi = st_addvar(type, name)
+		if (fcn == "tag" & N > 0) st_store(., vi, J(N, 1, 0))
+		st_local("wdx_empty", "1")
+		return
+	}
+	if (allin) tt = ""
+	else tt = tidx
+	if (fcn != "tag" & fcn != "group" & fcn != "count1") x = (allin ? st_data(., src) : st_data(tidx, src))
+	info = J(0, 2, .)
+	p = J(0, 1, .)
+	route = "nokeys"
+	ismm = (fcn == "max" | fcn == "min")
+	if (byv == "") {
+		// stats without by(): one group (tag/group always have keys)
+		G = 1
+		if (fcn == "max") res = colmax(x)
+		else if (fcn == "min") res = colmin(x)
+		else if (fcn == "total") res = runningsum(editmissing(x, 0))[n]
+		else if (fcn == "count") res = colnonmissing(x)
+		else if (fcn == "count1") res = n
+		else if (fcn == "sd") {
+            if (colnonmissing(x) < 2) res = .
+            else if (min(x) == max(x)) res = 0
+            else res = sqrt(variance(select(x, x :< .)))
+        }
+		else if (fcn == "nunique") res = rows(uniqrows(x))
+		else _error(198, "wdx: " + fcn + " needs keys")
+		if (fcn == "sd" & colnonmissing(x) < 2) res = .
+		res = J(n, 1, res)
+	}
+	else {
+		F = wdx_factor(byv, tt, 0)
+		lev = F.levels
+		G = F.num_levels
+		srt = F.is_sorted
+		if (srt & n > 1) srt = all(lev[|2 \ n|] :>= lev[|1 \ n - 1|])
+		if (fcn == "tag" | fcn == "group" | fcn == "nunique") route = "none"
+		else {
+			route = wdx_route(ismm, srt, G, n, (ismm & mmforce != "") ? mmforce : force)
+			if (G == 1 & route != "sort") route = "panel"
+			if (route == "panel") wdx_panel(F, lev, G, srt, info, p)
+		}
+		if (fcn == "tag") {
+			first = wdx_first_rows(lev, G)
+			full = J(N, 1, 0)
+			if (allin) full[first] = J(G, 1, 1)
+			else full[tidx[first]] = J(G, 1, 1)
+		}
+		else if (fcn == "group") res = lev
+		else if (fcn == "count1") res = wdx_expand(wdx_gcount(lev, G, route, info), lev)
+		else if (ismm) res = wdx_expand(wdx_mm2(x, lev, G, fcn == "max", route, info, p), lev)
+		else if (fcn == "total") res = wdx_expand(wdx_grpsum(editmissing(x, 0), lev, G, route, info, p), lev)
+		else if (fcn == "count") res = wdx_expand(wdx_grpsum(x :< ., lev, G, route, info, p), lev)
+		else if (fcn == "sd") res = wdx_expand(wdx_gsd(x, lev, G, route, info, p), lev)
+		else if (fcn == "nunique") {
+			// distinct (keys, value) pairs per key: F2's keys are sorted, so the pairs of
+			// one key form a contiguous block whose length is the count; missing values
+			// are values (as gegen's nunique)
+			F2 = wdx_factor(byv + " " + src, tt, 1)
+			K = F2.keys
+			k = cols(tokens(byv))
+			G2 = rows(K)
+			if (G2 == 1) newb = 1
+			else newb = 1 \ (rowsum(K[|2, 1 \ G2, k|] :!= K[|1, 1 \ G2 - 1, k|]) :> 0)
+			starts = selectindex(newb)
+			nu = ((length(starts) > 1 ? starts[|2 \ length(starts)|] : J(0, 1, .)) \ G2 + 1) - starts
+			if (rows(nu) != G) {
+				// robust fallback: first row of each pair, summed by key
+				first = wdx_first_rows(F2.levels, F2.num_levels)
+				t = J(n, 1, 0)
+				t[first] = J(rows(first), 1, 1)
+				nu = wdx_grpsum(t, lev, G, "loop", info, p)
+			}
+			res = wdx_expand(nu, lev)
+		}
+		else _error(198, "wdx: unknown fcn " + fcn)
+	}
+	vi = st_addvar(type, name)
+	if (fcn == "tag") st_store(., vi, full)
+	else if (allin) st_store(., vi, res)
+	else st_store(tidx, vi, res)
+	st_local("wdx_N", strofreal(n, "%21.0g"))
+	st_local("wdx_J", strofreal(G, "%21.0g"))
+	if (st_global("WDX_ROUTELOG") == "1") st_global("WDX_ROUTES", st_global("WDX_ROUTES") + " m:" + fcn + ":" + route + ":a" + strofreal(allin) + ":G" + (G == 1 ? "1" : "n"))
+}
+
+// C printf("%.16g") for one double (gtools' level format)
+string scalar wdx_fmt16g(real scalar x)
+{
+	string scalar e, m, r
+	real scalar E, p
+	if (x >= .) return(strofreal(x))
+	if (x == 0) return("0")
+	e = strtrim(strofreal(x, "%24.15e"))
+	p = strpos(e, "e")
+	E = strtoreal(substr(e, p + 1, .))
+	if (E < -4 | E >= 16) {
+		m = substr(e, 1, p - 1)
+		if (strpos(m, ".")) {
+			while (substr(m, -1, 1) == "0") m = substr(m, 1, strlen(m) - 1)
+			if (substr(m, -1, 1) == ".") m = substr(m, 1, strlen(m) - 1)
+		}
+		r = (E < 0 ? "-" : "+") + (abs(E) < 10 ? "0" : "") + strofreal(abs(E))
+		return(m + "e" + r)
+	}
+	r = strtrim(strofreal(x, "%40." + strofreal(15 - E) + "f"))
+	if (strpos(r, ".")) {
+		while (substr(r, -1, 1) == "0") r = substr(r, 1, strlen(r) - 1)
+		if (substr(r, -1, 1) == ".") r = substr(r, 1, strlen(r) - 1)
+	}
+	return(r)
+}
+
+// join numeric levels the gtools way: %.16g, space-separated, then glevelsof's own
+// " 0." -> " ." and "-0." -> "-." (so a first level in (0,1) keeps its leading zero).
+// Non-zero integers below 1e15 in magnitude (whose %.16g is their digits) are
+// formatted in one vectorised strofreal(, "%20.0f"); the rest one by one; one invtokens()
+// join
+string scalar wdx_fmtjoin(real colvector k)
+{
+	string colvector s
+	real colvector isint, idx
+	real scalar i, n
+	string scalar r
+	n = rows(k)
+	if (n == 0) return("")
+	s = J(n, 1, "")
+	isint = (k :== trunc(k)) :& (abs(k) :< 1e15) :& (k :!= 0)
+	idx = selectindex(isint)
+	if (length(idx)) s[idx] = strtrim(strofreal(k[idx], "%20.0f"))
+	idx = selectindex(!isint)
+	for (i = 1; i <= length(idx); i++) s[idx[i]] = wdx_fmt16g(k[idx[i]])
+	r = invtokens(s', " ")
+	r = subinstr(r, " 0.", " .")
+	r = subinstr(r, "-0.", "-.")
+	return(r)
+}
+
+void wdx_levels_m(string scalar v, string scalar touse, real scalar isnum, real scalar clean)
+{
+	class Factor scalar F
+	string colvector ks
+	string scalar s
+	F = wdx_factor(v, touse, 1)
+	if (isnum) s = wdx_fmtjoin(F.keys)
+	else {
+		ks = F.keys
+		if (!clean) ks = (char(96) + char(34)) :+ ks :+ (char(34) + char(39))
+		s = invtokens(ks', " ")
+	}
+	st_local("vals", s)
+	st_local("wdx_N", strofreal(F.num_obs, "%21.0g"))
+	st_local("wdx_J", strofreal(F.num_levels, "%21.0g"))
+}
+
+// Native _pctile on each contiguous group block. Empty groups remain missing;
+// unlike xtile, _pctile also supplies cutpoints when nq exceeds usable N + 1.
+void wdx_xtile_blocks(string scalar st, string scalar s, string scalar q, string scalar newv,
+                      string scalar wgt, string scalar wv, real scalar nq)
+{
+    real colvector b, xb, wb, ok, cat
+    real rowvector cuts
+    real scalar i, a, z, N, rc, k
+    string scalar rng
+    N = st_nobs()
+    b = selectindex(st_data(., st))
+    for (i = 1; i <= length(b); i++) {
+        a = b[i]
+        z = (i < length(b) ? b[i + 1] - 1 : N)
+        xb = st_data((a, z), s)
+        wb = (wv == "" ? J(rows(xb), 1, 1) : st_data((a, z), wv))
+        ok = (xb :< .) :& (wb :< .) :& (wb :> 0)
+        if (!sum(ok)) continue
+        rng = " in " + strofreal(a, "%21.0g") + "/" + strofreal(z, "%21.0g")
+        rc = _stata("qui _pctile " + s + " " + wgt + rng + ", nquantiles(" + strofreal(nq, "%21.0g") + ")", 1)
+        if (rc) exit(error(rc))
+        cuts = J(1, nq - 1, .)
+        for (k = 1; k <= nq - 1; k++) cuts[k] = st_numscalar("r(r" + strofreal(k) + ")")
+        cat = wdx_xtile_small(xb, ok, cuts)
+        st_store((a, z), newv, cat)
+    }
+}
+
+// Assign native cutpoints without recomputing or approximating percentiles.
+real colvector wdx_xtile_small(real colvector x, real colvector ok, real rowvector cuts)
+{
+    real colvector cat, sel, xx, lower, upper, active, mid, right, cc
+    real scalar i, n
+    sel = selectindex(ok)
+    n = length(sel)
+    cat = J(rows(x), 1, .)
+    if (!n) return(cat)
+    // Tiny groups avoid binary-search setup; their scan costs no more than the
+    // cutpoint calculation itself. Only sample rows are considered.
+    if (n <= 8) {
+        for (i = 1; i <= n; i++) cat[sel[i]] = 1 + sum(cuts :< x[sel[i]])
+        return(cat)
+    }
+    // A bounded number of compiled vector passes is fastest for few cutpoints.
+    if (cols(cuts) <= 64) {
+        cat = J(rows(x), 1, 1)
+        for (i = 1; i <= cols(cuts); i++) cat = cat + (x :> cuts[i])
+        return(cat :/ ok)
+    }
+    // Find the first cutpoint >= x. Equal values stay in the lower bin;
+    // repeated cutpoints are retained. Work is O(sample N * log(nq)).
+    xx = x[sel]
+    cc = cuts'
+    lower = J(n, 1, 1)
+    upper = J(n, 1, cols(cuts) + 1)
+    while (length(active = selectindex(lower :< upper))) {
+        mid = floor((lower[active] + upper[active]) / 2)
+        right = xx[active] :> cc[mid,1]
+        lower[active] = right :* (mid :+ 1) + (1 :- right) :* lower[active]
+        upper[active] = right :* upper[active] + (1 :- right) :* mid
+    }
+    cat[sel] = lower
+    return(cat)
+}
+
+// gcollapse (sum)/(min) ..., by() merge: one factor (no counts), the group routes above
+void wdx_gcollapse_m(string scalar byv, string scalar stl, string scalar sl,
+                     string scalar rl, string scalar tyl, string scalar force,
+                     string scalar mmforce)
+{
+	class Factor scalar F
+	string rowvector st, sv, rv, ty
+	real colvector x, lev, r, p
+	real matrix info
+	real scalar j, G, n, srt, havepanel
+	string scalar route, rlog
+	st = tokens(stl); sv = tokens(sl); rv = tokens(rl); ty = tokens(tyl)
+	F = wdx_factor(byv, "", 0)
+	lev = F.levels
+	G = F.num_levels
+	n = rows(lev)
+	srt = F.is_sorted
+	if (srt & n > 1) srt = all(lev[|2 \ n|] :>= lev[|1 \ n - 1|])
+	info = J(0, 2, .)
+	p = J(0, 1, .)
+	havepanel = 0
+	rlog = ""
+	for (j = 1; j <= cols(st); j++) {
+		x = st_data(., sv[j])
+		route = wdx_route(st[j] == "min", srt, G, n, (st[j] == "min" & mmforce != "") ? mmforce : force)
+		if (G == 1 & route != "sort") route = "panel"
+		if (route == "panel" & !havepanel) {
+			wdx_panel(F, lev, G, srt, info, p)
+			havepanel = 1
+		}
+		if (st[j] == "sum") r = wdx_expand(wdx_grpsum(editmissing(x, 0), lev, G, route, info, p), lev)
+		else r = wdx_expand(wdx_mm2(x, lev, G, 0, route, info, p), lev)
+		st_store(., st_addvar(ty[j], rv[j]), r)
+		rlog = rlog + " c:mata:" + st[j] + ":" + route
+	}
+	if (st_global("WDX_ROUTELOG") == "1") st_global("WDX_ROUTES", st_global("WDX_ROUTES") + rlog)
+}
+
 end

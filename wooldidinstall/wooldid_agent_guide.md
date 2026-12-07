@@ -16,7 +16,7 @@ What to expect from a run:
 - Subgroup tables and pairwise contrasts under `subgroups()`, Roth-style diagnostics under `pretrendtest()`, and the cohort-by-period table under `iteffects`.
 - Everything is stored in `e()`; typing `wooldid` alone replays the stored results. The chapter on stored results lists every object.
 
-Cautions are printed when a run changes your specification and when a result is likely to mislead; errors stop the run. A quantity reported without inference is not always announced: several are blanked silently, so read a blank cell as blank, and some records exist only in `e()` (for example `e(caution_V)`). The messages chapter lists every one with its trigger. Dependencies: Stata 16 or later, `reghdfe`, `ftools` and `gtools` (all three are required and checked at entry), and `ppmlhdfe` for `poisson`.
+Cautions are printed when a run changes your specification and when a result is likely to mislead; errors stop the run. A quantity reported without inference is not always announced: several are blanked silently, so read a blank cell as blank, and some records exist only in `e()` (for example `e(caution_V)`). The messages chapter lists every one with its trigger. Dependencies: Stata 17 or later (should also work with Stata 16, but this is less extensively tested), `reghdfe` and `ftools` (both are required and checked at entry), and `ppmlhdfe` for `poisson`.
 
 The remainder of this chapter is a fuller account of the estimation approach, followed by the supporting output options.
 
@@ -28,7 +28,7 @@ The remainder of this chapter is a fuller account of the estimation approach, fo
 
 **Shortcuts:** Description, Options, Working with Output, Examples, Bugs and Assistance, Citations, Author Info and How to Cite, Disclaimer 
 
-**Dependencies:** `wooldid` requires users have STATA 16 or higher installed, `reghdfe` version 5.7.3, `ftools`, and `gtools`. Poisson estimation also requires the package `ppmlhdfe`. 
+**Dependencies:** `wooldid` requires users have STATA 17 or higher installed (should also work with Stata 16, but this is less extensively tested), `reghdfe` version 5.7.3, and `ftools`. Poisson estimation also requires the package `ppmlhdfe`. 
 
 **Github Link:** <https://github.com/thegland/wooldid/> - the command *wooldid, update* will cause this program to update itself using the materials at this link. 
 

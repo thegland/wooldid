@@ -31,11 +31,15 @@ INLINE_ELSE=re.compile(r'\s*else\s+(?:(?:noi(?:sily)?|qui(?:etly)?|wooldid_lead)
 def neg(conds):
     return " & ".join("not (" + c + ")" for c in conds)
 
+# a program header: prog/program, with or without def/define (program drop/dir/list/describe are
+# not headers)
+PROG_HEAD=re.compile(r'\s*prog(?:ram)?\s+(?:def(?:ine)?\s+)?(?!(?:drop|dir|l|li|lis|list|de|des|desc|descr|descri|describ|describe)\b)([A-Za-z_][A-Za-z_0-9]*)')
+
 prog=[None]*len(ado); ctx=[None]*len(ado); inl=[None]*len(ado)
 cur=None; stack=[]; closed={}      # closed[depth] = conditions of the if-chain that just closed there
 last_inline=None                   # conditions of the inline if-chain on the lines just above
 for i,l in enumerate(ado):
-    m=re.match(r'\s*prog(?:ram)?\s+def(?:ine)?\s+([A-Za-z_0-9]+)', l)
+    m=PROG_HEAD.match(l)
     if m: cur=m.group(1); stack=[]; closed={}; last_inline=None
     prog[i]=cur
     c=code_of(l)
@@ -99,7 +103,10 @@ def cond_for(i):
 # plus the inline condition (an inline else shows the negation of the inline if on the code line
 # above it). The caller's own caller conditions are composed on top, up the chain to wooldid, the
 # entry point, which the user calls unconditionally.
-names=set(p for p in prog if p)
+# programs named wdx_* are the internal gtools-replacement helpers appended to the ado: their errors
+# answer call shapes wooldid never makes, so they are neither call sites nor chapter rows
+def internal(p): return p is not None and p.startswith("wdx_")
+names=set(p for p in prog if p and not internal(p))
 PFX=r'(?:(?:cap(?:ture)?|qui(?:etly)?|noi(?:sily)?)\s*:?\s+)*'
 CMDS=r'(?:global|local|c_local|scalar|mat(?:rix)?|di|dis|display|exit|error|gen(?:erate)?|replace|drop|' \
      r'cap(?:ture)?|qui(?:etly)?|noi(?:sily)?|mata:?|[A-Za-z_0-9]*wooldid[A-Za-z_0-9]*)'
@@ -183,7 +190,7 @@ def body(l):
 CAUT_FB='(unconditional at that point)'; ERR_FB='(see the preceding lines of the program)'
 caut=[]; errs=[]
 for i,l in enumerate(ado):
-    if re.match(r'\s*\*', l): continue
+    if re.match(r'\s*\*', l) or internal(prog[i]): continue
     if re.search(r'\bdi(s|splay)?\b', l) and re.search(r'"'+PARA+r'(Caution|Note)[:\s]', l):
         caut.append((prog[i], full_cond(i, CAUT_FB), body(l)))
     elif re.match(r'\s*(?:(?:else\s+)?if\s+.*?\s+|else\s+)?local (wdbc`wdbncaut\'|wdpc`ncaut\'|imdegmsg)\s', l):

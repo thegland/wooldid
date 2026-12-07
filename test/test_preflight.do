@@ -15,6 +15,21 @@ set sortseed 813
 local REPO ".."
 do "`REPO'/wooldidinstall/wooldid.ado"
 
+* T5 and T5b need `clear mata' (set maxvar refuses without it). A gtools-free build appends
+* Mata helpers to the ado, after the marker line below, that it cannot run without; that
+* part alone is copied here and re-run after each set maxvar, so wooldid's own Mata kernels
+* stay cleared there on every build. Without the marker the copy is empty and nothing is re-run.
+tempfile wdxpart
+mata:
+cert_L = cat(st_local("REPO") + "/wooldidinstall/wooldid.ado")
+cert_k = select(1::rows(cert_L), cert_L :== "* ======================== appended: wdx_mata.do ========================")
+st_local("wdxn", strofreal(rows(cert_k)))
+cert_f = fopen(st_local("wdxpart"), "w")
+for (cert_i = (cert_k \ rows(cert_L))[1] + 1; cert_i <= rows(cert_L); cert_i++) fput(cert_f, cert_L[cert_i])
+fclose(cert_f)
+mata drop cert_L cert_k cert_f cert_i
+end
+
 global pf 0
 
 cap program drop mkgran
@@ -185,6 +200,7 @@ estimates clear
 matrix drop _all
 clear mata
 set maxvar 2500
+if `wdxn' qui do "`wdxpart'"
 * 300 treated cohorts x 5 post cells = 1500 treated cohort-by-period terms;
 * demand = 1500*2 + 200 = 3200 > 2500 with real margin. the preflight charges two
 * variables per treated cell plus a flat 200.
@@ -214,6 +230,7 @@ clear mata
 * 160 treated cohorts x 5 post cells = 800 cells, demand 1800: the run must
 * complete with no preflight refusal. 190 x 5 = 950 cells, demand 2100 > 2048: refused early ----
 set maxvar 2048
+if `wdxn' qui do "`wdxpart'"
 mkgran 320
 qui log using si89_t5b.txt, text replace name(si89)
 cap noi wooldid y i t ttre, att

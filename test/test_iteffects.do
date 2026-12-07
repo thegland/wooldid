@@ -301,7 +301,7 @@ if _rc != 0 {
 else {
   tempname G
   matrix `G' = e(iteffects)
-  qui glevelsof bigi if ttre != ., clean local(bl)
+  qui levelsof bigi if ttre != ., clean local(bl)
   local bad 0
   forval r = 1/`=rowsof(`G')' {
     local v = `G'[`r',1]
