@@ -23,7 +23,7 @@ keywords:
   - Stata
 repository-code: "https://github.com/thegland/wooldid"
 url: "https://ideas.repec.org/c/boc/bocode/s459238.html"
-date-released: "2026-12-07"
+date-released: "2026-12-08"
 preferred-citation:
   type: software
   title: "WOOLDID: Stata module to estimate Difference-in-Differences Treatment Effects with Staggered Treatment Onset Using Heterogeneity-Robust Two-Way Fixed Effects Regressions"

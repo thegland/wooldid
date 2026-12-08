@@ -1,5 +1,5 @@
 
-*! version 1.4.1 2026-12-07  wooldid
+*! version 1.4.2 2026-12-08  wooldid
 * Author: Thomas Hegland, Agency for Healthcare Research and Quality
 * Contact: thomas.hegland@ahrq.hhs.gov, @thomas_hegland (twitter), thomashegland.com
 * This code file is the work of the author. The code comes with no endorsement, guarantee, or warranty
@@ -397,7 +397,8 @@ version 16.0
     }
     * risave(): the replication draws as a .dta in the working directory. Written here,
     * before the deferred display and plots, so a plot that fails below cannot lose the file.
-    * The saver prints nothing: it hands back its line (wdp_save_l1), which is printed
+    * The saver prints no caution or success line (a failed save still prints its error message):
+    * it hands back its line (wdp_save_l1), which is printed
     * below the tables, after part(ri). A failed write is a caution, not a refusal, so the
     * run continues and the rc is posted instead: it is the only signal a quietly-run script
     * has, since the caution is suppressed by quietly while a nonzero rc never was. Posted
@@ -598,8 +599,9 @@ version 16.0
     * Read from the
     * accumulators, not e(bootdist), so the row cap on the posted matrix does not apply.
     * Written here, before the deferred display, the pre-trend power diagnostic and the plots,
-    * so a failure in any of them below cannot lose the file. The saver prints nothing: it
-    * hands back its line (wdb_save_l1), which is printed below the tables, after part(boot).
+    * so a failure in any of them below cannot lose the file. The saver prints no caution or
+    * success line (a failed save still prints its error message): it hands back its line
+    * (wdb_save_l1), which is printed below the tables, after part(boot).
     * The rc of a failed write is posted because the caution is invisible under quietly
     if "`bootsave'" != "" wooldid_bootsave , file(`bootsave') acc(`wdbacc') obsb(`wdbobsb') wmat(`=cond("`cluster'" != "", "`wdbW'", "")') wobs(`=cond("`bootstrap'" == "bayes", 1/max(`wdb_r_nclus', 1), 1)') seed(`rseed') rng(`wdb_r_rng0') `bootsaverep'
     if "`wdb_save_rc'" != "" & "`wdb_save_rc'" != "0" ereturn local boot_save_rc `wdb_save_rc'
@@ -940,9 +942,11 @@ syntax [varlist(numeric default=none)] [if/] [aw fw pw / ] , [att att_it att_iti
   local checklattice
   if wordcount("`lattice'") == 1   local checklattice `lattice'
 
-  * normally, it is ok to have missing values in the sg variable -- we only produce estimates for flagged sg groups
-  * not so if using sg to do a triple diff - here, missing values actually are an issue
-  * that said, we aren't really implementing that at this time
+  * missing values in the sg variable are not marked out here: sg is not a regressor (it selects the
+  * margins subpopulations), so a row with a missing sg stays in the sample and belongs to no subgroup.
+  * wooldid_sgdom, called below once _t is built, refuses an sg that is all missing within the
+  * treatment period and, unless safety(off), a treated unit labelled on some of its in-sample rows and
+  * missing on others that carry a treatment dummy
   foreach mustbenonmissingvar in `checkclus'  `loopablecontrols' `contreat' `checklattice'   `woolcontrols' {
     qui replace `ifvar' = 0 if `mustbenonmissingvar' >= .
   }
@@ -980,8 +984,8 @@ syntax [varlist(numeric default=none)] [if/] [aw fw pw / ] , [att att_it att_iti
   tempvar ttre
 
   * create a modified version of the period-of-treatment-onset variable ttre
-  * the modified version will treat cohorts with treatment onsets a set distance (specified in oostreatedcontrols)
-  * from the end of the sample identically as to units that are never treated at all
+  * the modified version keeps onsets up to and including maxyearobserved + oostreatedcontrols; later
+  * onsets are set to missing, so those cohorts are treated identically to units that are never treated at all
   qui gen double `ttre' = `ttre_asgiven' if `ttre_asgiven' <= `maxyearobserved' + `oostreatedcontrols' & `ifstatement'
 
   * the _i/_t construction below assumes cohort-level timing - exactly one treatment onset
@@ -1146,7 +1150,8 @@ syntax [varlist(numeric default=none)] [if/] [aw fw pw / ] , [att att_it att_iti
     if "`timetrends'" == "timetrends" qui replace `_t' = 0 if `_t' == `refperiod' - 1 & `ifstatement'
 
     * produce modified identifiers
-    * _i is unit identifiers that are positive integers if i is ever treated in sample and 0 otherwise
+    * _i is assigned row by row within the sample: it is i on the rows that carry a treatment dummy
+    * (_t > 0) and 0 on every other row - never-treated units, and the reference rows of treated units
     qui gen double `_i' = `i' if  `_t' > 0 & `_t' < . & `ifstatement'
     qui replace `_i' = 0 if `_i' == . & `ifstatement'
 
@@ -1788,10 +1793,7 @@ syntax [varlist(numeric default=none)] [if/] [aw fw pw / ] , [att att_it att_iti
       if `jtni' > 0 & `jtnic' == `jtni' & "`jtcoarse'" == "" local jtcoarse `jtcv'
     }
     if "`jtcoarse'" != "" {
-      * caution rather than refuse: the comparator packages run their pre-trend tests at
-      * panel-level clustering with no gate, and wooldid's own help twice recommends the
-      * clustering that trips this condition, so a hard error would send users into a
-      * documented dead end. The caution states what is wrong with the covariance; the
+      * caution rather than refuse: the caution states what is wrong with the covariance; the
       * number is the user's to weigh.
       wooldid_lead dis as text "{p 0 4 2}Caution: pretrendtest() with analytic SEs clustered at or above the level of the cohort variable i; the joint test's covariance will probably be degenerate.{p_end}"
     }
@@ -1803,9 +1805,10 @@ syntax [varlist(numeric default=none)] [if/] [aw fw pw / ] , [att att_it att_iti
 
   * Regression: reghdfe, or ppmlhdfe under poisson
 
-  *Re regtol - it is set to 9 by default, is is the reghdfe default.
+  *Re regtol - it is set to 9 by default, i.e. tol(1e-9); reghdfe's and ppmlhdfe's own default is 1e-8.
   * ppmlhdfe specification is different from reghdfe b/c it is more hostile to partialling out continuous variables
-  * ppmlhdfe requires d for predict, which margins requires
+  * ppmlhdfe is run with d, which saves the sum of the absorbed effects: its predict needs that for every
+  * prediction except xb. wooldid's own margins calls name predict(xb), which does not need it.
   * the fit runs once, or twice under woolcontrols() when the engine's final sample (singletons,
   * ppmlhdfe separation) lost some rows of a non-reference cell that keeps others: the cell
   * slopes' x' is then de-meaned again on e(sample) and the model refit once on that sample, so
@@ -2260,7 +2263,9 @@ syntax [varlist(numeric default=none)] [if/] [aw fw pw / ] , [att att_it att_iti
 
   * F-collapse: margins evaluates over every row, but inside the collapse's gate every
   * quantity it computes is a cell-level weighted average and the derivative is constant
-  * within an (_i, _t, targetflag) cell. So the margins calls below can be handed one row
+  * within an (_i, _t, targetflag) cell, or linear in a regressor whose weighted cell mean the
+  * surviving row carries (the dose, and each woolcontrols() x': below). So the margins calls
+  * below can be handed one row
   * per cell carrying the cell's SUMMED weight. `fcon' is wooldid_validate's realized
   * decision (on by default, off under nofastcollapse or any ineligible option).
   * `preserve' is inline here on purpose - issued inside wooldid_fcol it would unwind at
@@ -2360,12 +2365,12 @@ syntax [varlist(numeric default=none)] [if/] [aw fw pw / ] , [att att_it att_iti
   * the text below ensures margins produces p-values using t-tests with same dof as reghdfe; default is a z test w/ dof = infinity
   local marginsdof df(`df_r')
 
-  * fast (no-SE) mode - every margins call runs with nose, so margins skips the
-  * delta-method VCE (the dominant cost of a margins call in wooldid's design). r(table)
-  * then comes back with ONE row instead of nine, which is why every six-row slice below
-  * is padded through `f9tab' first.
+  * fast (no-SE) mode - the margins calls run with nose (all but the one call that takes
+  * sgmarginsdof, set just below), so margins skips the delta-method VCE (the dominant cost of a
+  * margins call in wooldid's design). r(table) then comes back with ONE row instead of nine, which
+  * is why every six-row slice below is padded through `f9tab' first.
   if "`fastnose'" != "" local marginsdof nose
-  * the subgroup-by-horizon margins call keeps its VCE even in fast mode: the estimability drop
+  * the binary subgroup-by-horizon margins call keeps its VCE even in fast mode: the estimability drop
   * reads margins' omission marker, which nose suppresses. without the carve-out a structural-
   * zero horizon is reported (and ranked by randinf()), and the observed and replication column
   * sets diverge. the b/V capture stays keyed on `marginsdof', so fast mode still posts no
@@ -2378,7 +2383,8 @@ syntax [varlist(numeric default=none)] [if/] [aw fw pw / ] , [att att_it att_iti
   * covariance to post". the observed run of a randinf() under a typed fastnose is carved out
   * here: its stored-result contract is the randomization-inference one, and its
   * replications are nested fastnose calls that consume e(b) alone. impvalues sets nose on
-  * its own account below and is untouched (it is refused with fastnose in any case)
+  * its own account below and is untouched (wooldid_validate clears fastnose under impvalues, so
+  * the two never reach this point together)
   local f2bonly = ("`fastnose'" != "" & "`randinf'" == "")
   tempname f9tab
 
@@ -2395,8 +2401,10 @@ syntax [varlist(numeric default=none)] [if/] [aw fw pw / ] , [att att_it att_iti
     * every printed t, p and interval on this path comes from ttest, i.e. t(q-1) where q is the
     * number of clusters that contributed a non-missing per-cluster margin to that row, and q
     * varies row by row. The df that ereturn post's dof() carries is the stage-1 regression's
-    * residual df, which is always larger, so ereturn display / lincom / test / esttab / coefplot
-    * would report p-values too small and intervals too narrow against the table wooldid printed.
+    * residual df: on reghdfe at most the cluster count less one, which a row's q-1 reaches only when
+    * every cluster contributes to it, and missing under poisson. Where that is larger or missing,
+    * ereturn display / lincom / test / esttab / coefplot would report p-values too small and
+    * intervals too narrow against the table wooldid printed.
     * Each surviving IM row appends its r(df_t) here; the minimum is written over e(df_r) after
     * the post (conservative where the rows disagree). Posting it missing is not an option: the
     * normal fallback is anti-conservative against every row's t.
@@ -4055,7 +4063,7 @@ syntax [varlist(numeric default=none)] [if/] [aw fw pw / ] , [att att_it att_iti
   local f8keys
   * skipped inside replication calls: this block only fills e(escomp*), which the
   * bootstrap and randomization-inference engines never read (they consume coefficients), so it is
-  * pure cost there - measured at 8-16% of rep-loop time on a realistic panel
+  * pure cost there
   if `espre' + `espl' > 0 & "`wdrepmode'" != "1" {
     tempvar f8wa f8wpit f8wit
     qui gen double `f8wa' = `w'
@@ -4232,9 +4240,11 @@ syntax [varlist(numeric default=none)] [if/] [aw fw pw / ] , [att att_it att_iti
   matrix `ebformer' = `wdidpooled'
   local rownamespool = subinstr("`rownamespool'",":","_",.)
 
-  * the plan is just to push through result estimates and SEs to e(b) and e(V)
-  * without giving any information about covariance (which we did not estimate anyway)
-  * this means we will get the correct coef and SE when using esttab... but you won't be able to test estimates against each other, use lincom to combine estimates, etc.
+  * the plan is just to push through result estimates and SEs to e(b) and e(V): e(V) is built here as
+  * diag(se^2), without any covariance between estimates
+  * this means we will get the correct coef and SE when using esttab. testing estimates against each other,
+  * or combining them with lincom, is valid only on the covariance filled in later: wooldid_vsplice copies
+  * the within-family event-study blocks into e(V), and a bootstrap() run reposts the replication covariance
   if "`subgroups'" != "" {
       foreach sgcase in `sglist' {
         matrix `ebformer' = `ebformer' \ `wdid_sg`sgcase''
@@ -4312,14 +4322,14 @@ syntax [varlist(numeric default=none)] [if/] [aw fw pw / ] , [att att_it att_iti
   * under impvalues the reference distribution the table actually used is IM's row-specific
   * t(q-1), not the stage-1 residual df that dof() just posted. Overwrite e(df_r) with the
   * minimum IM df across the reported rows so a hand-run ereturn display / lincom / test /
-  * esttab is conservative against the printed table instead of narrower than it, and keep
+  * esttab is conservative against the printed table instead of narrower than it (where the
+  * stage-1 df exceeds a row's IM df or is missing), and keep
   * the analytic value as the hidden twin - the convention wooldid_bootwire uses for the
   * bootstrap reference distribution. Never missing: the normal fallback is
   * anti-conservative against every row's t. The reduction and the ereturns live in a
   * subprogram (wooldid_worker is at the compiled-size ceiling); an eclass subprogram's
-  * ereturns persist into the caller's e(), the way wooldid_ptp's do. Note the e(iteffects)
-  * cells are stage-1 regression coefficients, computed before this point on `df_r', so they
-  * remain on e(df_r_analytic).
+  * ereturns persist into the caller's e(), the way wooldid_ptp's do. iteffects is refused
+  * with impvalues, so no e(iteffects) cell is left on the stage-1 df in such a run.
   if "`impvalues'" != "" & "`imdflist'" != "" wooldid_imdf , dfl(`imdflist') ana(`df_r')
 
   * return the command line input and estimate_type
@@ -4663,12 +4673,11 @@ syntax [varlist(numeric default=none)] [if/] [aw fw pw / ] , [att att_it att_iti
   * missing and it does not run
   if "`randinf'" != "" & "`bootstrap'" == "" & "`fastnose'" == "" & "`wdrepmode'" == "" & wordcount("`sglist'") > 1 wooldid_sgdeg , ri
   if "`bootstrap'`randinf'" == "" wooldid_display , part(1)
-  * Roth (2022) pre-trend power diagnostics (compute + display + ereturns live in a
-  * subprogram; cap noi so a failure here cannot abort an otherwise-complete run)
-  * Roth (2022) pre-trend power diagnostics. Without bootstrap the whole diagnostic
-  * runs here. WITH bootstrap only the data-dependent half runs here - it needs `ttre'
-  * and `w', which are worker tempvars - and the shell re-enters this program after the
-  * bootstrap rewiring so the power algebra reads the BOOTSTRAP e(V_es_*)
+  * Roth (2022) pre-trend power diagnostics (compute + display + ereturns live in subprograms;
+  * cap noi so a failure here cannot abort an otherwise-complete run). Without bootstrap the whole
+  * diagnostic runs here. WITH bootstrap only the data-dependent half runs here - it needs `ttre',
+  * a worker tempvar (as is `w' when no weight is given) - and the shell calls wooldid_ptp again
+  * after the bootstrap rewiring so the power algebra reads the BOOTSTRAP e(V_es_*)
   if `ptpcv' cap noi wooldid_ptpcv , m(post) c(`ptpCatt' `ptpCatt_it' `ptpCame' `ptpCame_it')
   if "`pretrendtest'" != "" & "`bootstrap'" == "" cap noi wooldid_ptp , levels(`pretrendtest') esrel(`esrelativeto') dfr(`df_r') tvar(`t') ttrevar(`ttre') ivar(`i') wvar(`w') level(`wdlvl')
   if "`pretrendtest'" != "" & "`bootstrap'" != "" cap noi wooldid_ptp , levels(`pretrendtest') esrel(`esrelativeto') dfr(`df_r') tvar(`t') ttrevar(`ttre') ivar(`i') wvar(`w') hbaronly level(`wdlvl')
@@ -4688,10 +4697,7 @@ syntax [varlist(numeric default=none)] [if/] [aw fw pw / ] , [att att_it att_iti
   ***************************************************************************************************************************
   ********************************************         PRODUCE EVENT STUDY PLOTS       **************************************
   ***************************************************************************************************************************
-  * present event study plots if requested; a little complicated because of naming practices in wdidpooled
-  * this is also somewhat awkward placement b/c I have this coded to use the wdidpooled matrix
-  * this choice is vestigial to a prior program design and is kept here on the principle of not redoing what already works
-  * though I should probably redo this someday
+  * present event study plots if requested; wooldid_esplots draws them from the posted results
 
   * under bootstrap this call is deferred to the shell, which runs it after wooldid_bootwire.
   * wooldid_esplots reads e(wdidmainresults) and e(wdidsgresults_*), and running it here
@@ -4793,14 +4799,14 @@ syntax [varlist(numeric default=none)] [if/] [aw fw pw / ] , [att att_it att_iti
 
   **** Begin a block of checks that command info is correctly specified; error out if not. handle all syntax errors here
 
-  * check that sufficient input is given - note that the error will occur automatically if > 4 is given
+  * check that sufficient input is given - syntax sets no maximum, so more than 4 is refused below
   if wordcount("`varlist'") < 4 {
-    dis as error "{p 0 4 2}Error: command line input should feature all of y i t ttre; too few variables specified.{p_end}"
+    dis as error "{p 0 4 2}Error: too few variables; specify y i t ttre.{p_end}"
     exit 198
   }
 
   if wordcount("`varlist'") > 4 {
-    dis as error "{p 0 4 2}Error: command line input should feature only y i t ttre; too many variables specified.{p_end}"
+    dis as error "{p 0 4 2}Error: too many variables; specify only y i t ttre.{p_end}"
     exit 198
   }
 
@@ -4838,6 +4844,14 @@ syntax [varlist(numeric default=none)] [if/] [aw fw pw / ] , [att att_it att_iti
     exit 198
   }
 
+  * iteffects: under impvalues the building-block table would keep the stage-1 regression's
+  * clustered standard errors and degrees of freedom, printed under a header that names
+  * Ibragimov-Muller inference
+  if "`iteffects'" != "" & "`impvalues'" != "" {
+    dis as error "{p 0 4 2}Error: iteffects is not compatible with impvalues.{p_end}"
+    exit 198
+  }
+
 
   *check conditions for using im p-values - for CFX plots, we have problems similar to with SGs, but even worse
   if "`impvalues'" != "" & "`makecfxplots'" != "" {
@@ -4852,7 +4866,7 @@ syntax [varlist(numeric default=none)] [if/] [aw fw pw / ] , [att att_it att_iti
 
   * verify that if continuous treatment effects plots are requested, we have a lattice over which to produce them
   if "`makecfxplots'" != "" & "`cfxlattice'" == "" & ("`lattice'"=="" ) {
-    dis as error  "{p 0 4 2}Error: you requested continuous treatment effects plots, but either didn't specify a cfxlattice variable or a lattice option.{p_end}"
+    dis as error  "{p 0 4 2}Error: makecfxplots requires lattice() or cfxlattice().{p_end}"
     exit 198
   }
 
@@ -4939,7 +4953,7 @@ syntax [varlist(numeric default=none)] [if/] [aw fw pw / ] , [att att_it att_iti
 
   * error out if you request continuous treatment controls w/o a continuous treatment variable
   if "`contreatcontrols'" != "" & "`contreat'" == "" {
-    dis as error "{p 0 4 2}Error: you cannot request continuous treatment controls without specifying a continuous treatment variable.{p_end}"
+    dis as error "{p 0 4 2}Error: contreatcontrols() requires contreat().{p_end}"
     exit 198
   }
 
@@ -5129,16 +5143,16 @@ syntax [varlist(numeric default=none)] [if/] [aw fw pw / ] , [att att_it att_iti
   * elasticity.
 
   * ---- fast-collapse gate -------------------------------------------------------------
-  * The collapse hands margins one row per (_i,_t,targetflag) cell. That is exact only
-  * while the treatment derivative is constant within the cell, i.e. while no model term
-  * interacts targetflag with something that varies inside a cell and the reported
-  * quantity is a plain marginal effect on a scale linear in the coefficients.
+  * The collapse hands margins one row per cell, (_i,_t,targetflag) or finer. That is exact while the
+  * treatment derivative is constant within the cell, or linear in a regressor that varies inside it
+  * and whose weighted cell mean the surviving row carries (the dose, and each woolcontrols() x': see
+  * below), and the reported quantity is a plain marginal effect on a scale linear in the coefficients.
   *
   * It is on by default whenever the request permits it:
-  *   nofastcollapse             -> never collapse, and say nothing: the user turned it off
-  *   ineligible                 -> skip, silently: e(wdid_fcskip) names the option responsible
+  *   nofastcollapse             -> never collapse, and no message unless verbose: the user turned it off
+  *   ineligible                 -> skip, likewise: e(wdid_fcskip) names the option responsible
   *   otherwise                  -> collapse
-  * The skip is never an error and prints nothing: an ordinary contreat() run must not start
+  * The skip is never an error and prints nothing unless verbose: an ordinary contreat() run must not start
   * erroring, and a caution would only tell the user that an option they typed made the run
   * slower. `fcon'
   * is the realized decision; the worker consumes it and records it in e(wdid_fcol).
@@ -5217,7 +5231,6 @@ syntax [varlist(numeric default=none)] [if/] [aw fw pw / ] , [att att_it att_iti
 
   * handle contreatwithin - indicator to use only within variation
   * crash if probably illegitimate contreatcontrols are specified
-  * also, set safety to off
   if "`contreatwithin'" == "contreatwithin" & "`contreat'" != "" {
     if strpos("`contreatcontrols'","byTime") != 0  {
       if "`safetyuser'" == "off" wooldid_lead dis as text "{p 0 4 2}Caution: contreatwithin is specified in conjunction with the byTime contreatcontrol type, a probably invalid combination.{p_end}"
@@ -5386,10 +5399,9 @@ syntax [varlist(numeric default=none)] [if/] [aw fw pw / ] , [att att_it att_iti
   }
 
   * ---- fast (no-SE) mode gates ----
-  * placed last so no pre-existing check's position (and so no multi-error call's first
-  * message) moves. fastnose runs every margins call with nose: point estimates only.
-  * everything downstream that needs a variance is therefore unavailable and is refused
-  * here rather than silently degraded.
+  * fastnose forgoes the analytic standard errors. bootstrap() and ritstat have already cleared it
+  * above; here it is cleared under impvalues as well, and refused with pretrendtest(), which needs the
+  * event-study covariance that fast mode withholds.
   if "`fastnose'" != "" {
     * impvalues already sets marginsdof to nose on its own account and passes nose on every
     * one of its own margins calls, so fastnose is ignored: the option is CLEARED rather than
@@ -5415,7 +5427,7 @@ syntax [varlist(numeric default=none)] [if/] [aw fw pw / ] , [att att_it att_iti
   * contreatwithin without contreat() would be silently ignored, and would also disable the
   * worker's binary-design estimability checks, which gate on the bare flag
   if "`contreatwithin'" != "" & "`contreat'" == "" {
-    dis as error "{p 0 4 2}Error: you cannot request contreatwithin without specifying a continuous treatment variable via contreat().{p_end}"
+    dis as error "{p 0 4 2}Error: contreatwithin requires contreat().{p_end}"
     exit 198
   }
   * syntax's int type rejects fractions and missing but admits 0 and negatives, so the
@@ -5791,21 +5803,21 @@ end
 
 * ---------------------------------------------------------------------------
 * F-collapse helper (on by default; nofastcollapse turns it off). Replaces the
-* estimation sample with ONE row per (_i, _t, targetflag [, subgroup]) cell, carrying that
-* cell's SUMMED weight and keeping the cell's FIRST row.
+* estimation sample with ONE row per key() cell ((_i, _t, targetflag [, subgroup]) or finer),
+* carrying that cell's SUMMED weight and keeping the cell's FIRST row.
 *
 * WHY THE RETAINED ROW'S OTHER VALUES DO NOT MATTER. margins forms dydx(targetflag) as
 * xb(tf=1) - xb(tf=0). Every regressor that does not interact with targetflag contributes
 * identically to both terms and cancels, so the derivative is the cell coefficient and is
-* constant within the cell. That is exactly the condition wooldid_validate's F-collapse
+* constant within the cell. That, or the linear case below, is the condition wooldid_validate's F-collapse
 * gate enforces; outside it (contreatpoly() above 1, or the dose inside controls() or fe())
 * the derivative varies observation by observation and the retained row would BE the estimand
 * rather than an irrelevant carrier - which is why those combinations skip the collapse,
 * with e(wdid_fcskip) naming the option responsible, rather than collapsing and reporting the
 * wrong number. poisson is not a skip: every read there is on the linear index.
 * contreat() and woolcontrols() are inside the condition rather than outside it: the retained
-* row carries the cell's weighted mean of the dose and of each de-meaned control x' (below),
-* which reproduces every read that is linear in them.
+* row carries the cell's weighted mean of the dose and of each de-meaned control x' whose cell
+* slopes are regressors (below), which reproduces every read that is linear in them.
 *
 * The cancellation is algebraic, not bitwise: (S+c1)-(S+c0) keeps a residue of order
 * ULP(|xb|), where S is the retained row's shared partial sum. Results therefore agree
@@ -5965,7 +5977,7 @@ version 16.0
   syntax , [LEVels]
   * the tolerance and the `levels' switch are both argued in wooldid_fcdegx's own Mata
   * header and only cited here. 1e-9: residue sits near 1e-16 and the smallest real subgroup
-  * contrast seen is 3.5e-5, so there are about seven orders of headroom either side.
+  * contrast seen is 3.5e-5, which leaves seven orders of headroom below 1e-9 and four and a half above.
   * `levels' suppresses the adjacent-difference contrast test, because event-study levels are
   * contrasted by whatever consumes e(V_es_*), which makes its own rank decision (the
   * simultaneous band at 1e-12 of the largest eigenvalue, three orders tighter),
@@ -6014,7 +6026,7 @@ version 16.0
     exit 198
   }
   * untreatedZero's model formulation requires the dose to be zero outside treated cohort-
-  * periods; replications reassign onset while the dose path stays frozen, so every rep would
+  * periods; replications reassign onset while the dose path stays frozen, so rerandomization can
   * violate that structural premise and silently contaminate the null distribution. plain
   * equality suffices: validate already forces untreatedZero to be the sole contreatcontrols
   * token. contreat in general stays allowed - the test is of the sharp null, valid when timing
@@ -6024,8 +6036,8 @@ version 16.0
     exit 198
   }
   * makecfxplots plots the dose effects over the lattice bins, and the lattice types that bin on
-  * treated units' rows (baseTreated*, byTreated*, byTtre*) form different bins in every
-  * replication, so their plot cells have no randomization distribution. When the clusters lie
+  * treated units' rows (baseTreated*, byTreated*, byTtre*) re-form their bins from each replication's
+  * assignment, so their plot cells have no randomization distribution. When the clusters lie
   * inside cohorts each replication rebuilds i, so byCohort and byCohortByTime re-bin with the
   * assignment as well: they are refused with the same message in the cohort check below. A
   * cfxlattice() variable replaces the lattice as the plot bins and is data, so it cannot move,
@@ -6039,8 +6051,10 @@ version 16.0
     exit 198
   }
   * one more randinf() refusal. pretrendtest: the Roth diagnostics are computed on an
-  * event-study covariance and randomization inference produces none, so randinf() refuses
-  * rather than substituting a randomization-distribution covariance
+  * event-study covariance and randomization inference produces none of its own: the analytic
+  * e(V_es_*) the observed run keeps (none under fastnose) is not a randomization-inference
+  * quantity. so randinf() refuses rather than run them on it or substitute a
+  * randomization-distribution covariance
   if `"`ptp'"' != "" {
     dis as error "{p 0 4 2}Error: randinf() is not compatible with pretrendtest().{p_end}"
     exit 198
@@ -6324,7 +6338,7 @@ version 16.0
     if "`ristrata'" == "" & "`rimethod'" == "shuffle" wooldid_lead dis as text "{p 0 4 2}Caution: subgroups() with randinf(shuffle) and no ristrata(): the shuffle also moves treated clusters across subgroups.{p_end}"
   }
 
-  * strata: clusters must be strict subsets of strata
+  * strata: each cluster must be contained in one stratum, with no missing stratum values
   * ristrata() with clusters inside cohorts composes and is deliberately not refused. ristrata()
   * constrains the generator - which onsets (with several untreated cohorts, which cohort
   * codes) a cluster may draw - and the rebuild is downstream of it: whatever assignment comes
@@ -6495,8 +6509,9 @@ version 16.0
     }
   }
 
-  * bootcitype(): which inference family the printed tables show. Every family is computed
-  * and stored in e() on every bootstrap run regardless; this option chooses only what is
+  * bootcitype(): which inference family the printed tables show. The wald, percentile and bc
+  * families are computed and stored in e() on every bootstrap run regardless; the bca family only
+  * under bootcitype(bca), which also runs its jackknife. Otherwise this option chooses only what is
   * displayed. percentile (the default) shows the classic asymmetric percentile interval and
   * the percentile p dual to it beside the bootstrap standard deviation, so b +/- c*se does
   * not reproduce the interval, the interval being the primary object; bc and bca likewise.
@@ -6529,10 +6544,11 @@ version 16.0
     exit 198
   }
 
-  * cell-weighted estimand gate. att_it/att_i/att_itime aggregate with equal weight per
-  * treatment cell, so a within-cluster weight multiplier cancels out of them: reweighting-based
-  * replications hold the cell set fixed and omit the cell-sampling variance component. The
-  * refusal stands under every safety() setting
+  * cell-weighted estimand gate. att_it, att_i and att_itime give every treatment cell or cohort
+  * equal weight whatever the row weights are, so reweighting-based replications, which redraw
+  * weights and not cells, hold the cell set fixed and omit the cell-sampling variance component
+  * (a multiplier constant within the equally weighted unit cancels out of its weights
+  * altogether). The refusal stands under every safety() setting
   local cellwtd `attit' `atti' `attitime'
   if "`bootstrap'" == "bayes" & "`cellwtd'" != "" {
     dis as error "{p 0 4 2}Error: bootstrap(bayes) is not compatible with non-att estimands; please use bootstrap(standard).{p_end}"
@@ -6592,7 +6608,7 @@ cap prog drop wooldid_bootsave
 prog def wooldid_bootsave
 version 16.0
   * bootsave(): write the replication accumulators to <file>.dta in the working directory.
-  * Plain file name only (it is the user's stated design: the file lands in the cwd), an
+  * Plain file name only (no directory part: the file lands in the cwd), an
   * existing file needs bootsave()'s replace, and the build runs in its own frame so
   * the user's data are untouched
   syntax , file(string) acc(string) obsb(string) [wmat(string) wobs(real 1) seed(string) rng(string) replace]
@@ -6629,11 +6645,13 @@ version 16.0
   local wdbsrc = _rc
   cap frame drop `bsf'
   * CAUTION, NOT FATAL. The caller runs this after the replication loop and before the
-  * deferred display, inside the post-loop window: an error here would leave bare `wooldid'
-  * refusing to replay a run whose inference in e() is complete. Falling through reaches the
-  * caller's marker clear, so the run stays replayable - no marker change.
+  * deferred display, inside the post-loop window: an error here would fail the call, and the
+  * outermost wrapper would then put the caller's earlier e() back over a run whose coefficient
+  * inference in e() is complete. Falling through reaches the caller's marker clear, so the run
+  * stays replayable - no marker change.
   *
-  * Nothing is printed here. The line - the caution or the success line - is handed back in
+  * This program prints no line of its own here (a failed save still prints its error message,
+  * under the cap noi above). The line - the caution or the success line - is handed back in
   * wdb_save_l1 and the caller prints it below the result tables, so the file is written
   * before the plots while its line still prints with the end-of-run cautions.
   *
@@ -6847,12 +6865,10 @@ version 16.0
   * directly, not blanked and then filled)
   if `: word count `sgl'' > 1 {
     * The item list MUST cover every name the worker can post, which is the att family
-    * PLUS its contreat twin under `itemtext = subinstr("`item'","att","ame",.)' (worker
-    * 4218-4219). That mapping turns att_i into ame_i and att_itime into ame_itime, and
-    * an earlier six-name list here omitted exactly those two - so under
-    * bootstrap(bayes) + contreat() + subgroups() their ANALYTIC equality p-values were
-    * never blanked and printed while e(boot_sgjt_absent) said they were absent. Keep all
-    * eight in step with the worker's posting sites
+    * PLUS its contreat twin under the worker's `itemtext = subinstr("`item'","att","ame",.)'.
+    * That mapping turns att_i into ame_i and att_itime into ame_itime. A name missing here
+    * is never blanked below, so its ANALYTIC equality p-value would print under the
+    * bootstrap header. Keep all eight in step with the worker's posting sites
     foreach it in att att_it att_i att_itime ame ame_it ame_i ame_itime {
       foreach pre in "" "pre_" {
         local eqwant = cond("`pre'" == "", "main", "pretreatment")
@@ -6949,8 +6965,9 @@ version 16.0
   if _rc == 0 {
     tempname pw pwsd pwpct pwbc pwbca
     matrix `pw' = e(pwsgs)
-    * every family for the contrast rows, exactly as for the coefficient tables:
-    * always computed, always stored, bootcitype() selects which one is displayed
+    * every family for the contrast rows, exactly as for the coefficient tables: the wald,
+    * percentile and bc ones always computed and stored, the bca one only when its jackknife
+    * ran (bootcitype(bca)); bootcitype() selects which one is displayed
     matrix `pwsd' = `pw'
     matrix `pwpct' = `pw'
     matrix `pwbc' = `pw'
@@ -8465,7 +8482,8 @@ version 16.0
   local wdpsrc = _rc
   cap frame drop `psf'
   * CAUTION, NOT FATAL - the twin of the bootsave conversion above, for the reasons given
-  * there, and like it this prints nothing: its line is handed back in wdp_save_l1 and
+  * there, and like it this prints no line of its own here (a failed save still prints its
+  * error message, under the cap noi above): its line is handed back in wdp_save_l1 and
   * the caller prints it below the result tables.
   if `wdpsrc' != 0 {
     c_local wdp_save_l1 "Caution: risave(`fn') could not save the file (rc=`wdpsrc')."
@@ -9100,8 +9118,9 @@ version 16.0
   local wmc : subinstr local wmc "z" "`wdblab'", word
   matrix colnames `wm' = `wmc'
 
-  * -------- every inference family, always: every flavour is computed and stored in e() on
-  * every bootstrap run, and bootcitype() chooses only which one the printed table carries.
+  * -------- the inference families: the sd, percentile and bc flavours are computed and stored
+  * in e() on every bootstrap run, the bca flavour only when its jackknife ran (bootcitype(bca)),
+  * and bootcitype() chooses which one the printed table carries.
   * The sd family is what the loop above just wrote; the percentile family is built here from
   * the percentile interval and its dual p (bc and bca likewise from theirs), so b +/- zc*se does not reproduce that interval
   * when it is asymmetric - the interval is the primary object. The statistic column keeps its
@@ -9424,7 +9443,7 @@ version 16.0
   * -------- the CI flavors and the percentile p (computed above, before the rewiring
   * loop that consumes them). Posted here, after the repost, alongside the other
   * bootstrap surfaces. `ereturn repost' preserves existing e() entries, so the order
-  * relative to 6681 is not load-bearing; keeping them together is for legibility
+  * relative to that repost is not load-bearing; keeping them together is for legibility
   local obn : colfullnames `obsb'
   foreach cm in cin cip cib {
     matrix colnames ``cm'' = `obn'
@@ -9455,12 +9474,6 @@ version 16.0
   * is a live percentile endpoint; a column with fewer than 2 available reps or no dispersion
   * carries no bootstrap inference at all and is not a BC withholding. Named columns rather than
   * a bare flag: the caution scrolls away, the macro survives a replay.
-  * The remedy clause is qualified rather than flat. "A larger reps() makes a one-sided draw set
-  * less likely" holds only when the cause is sampling noise about the estimate; when the
-  * replication distribution is displaced from the estimate the draws are one-sided at every
-  * reps(), and flat advice would send a user to spend hours of replications on an interval that
-  * would still exclude their own estimate. The same sentence in the sthlp bootcitype() entry
-  * carries the qualification; keep the two in step
   tempname wdbz0m wdbpcm
   matrix `wdbz0m' = e(boot_z0)
   matrix `wdbpcm' = e(boot_ci_percentile)
@@ -9539,16 +9552,17 @@ version 16.0
   if `wdbdf' < . {
     ereturn scalar boot_df = `wdbdf'
     * align e(df_r) with the reference distribution actually used, so that test and
-    * lincom run by hand on the bootstrap covariance reproduce the reported p-values
+    * lincom run by hand on the bootstrap covariance reproduce the bootcitype(wald) p-values of
+    * the coefficient rows (the percentile, bc and bca p-values and the subgroup equality
+    * tests are not Wald tails; nothing run on e(V) gives them)
     ereturn scalar df_r = `wdbdf'
   }
   else {
     * the reported statistic is z / chi-squared here, so a finite e(df_r) inherited from
     * the analytic fit would send a hand-run test or lincom to a t/F metric on the
-    * BOOTSTRAP covariance and disagree with the printed p (measured on a 12-cluster run:
-    * test reported 1.781e-11 against a printed p of 0 to 14 decimal places). blanking it
-    * sends test and lincom to chi-squared/z, which reproduces the printed values; the
-    * analytic value is kept as a hidden twin, the way e(V_analytic) preserves the
+    * BOOTSTRAP covariance and disagree with the bootcitype(wald) p. blanking it
+    * sends test and lincom to chi-squared/z, which reproduces the bootcitype(wald) coefficient
+    * rows; the analytic value is kept as a hidden twin, the way e(V_analytic) preserves the
     * analytic covariance
     ereturn scalar df_r = .
   }
@@ -9580,8 +9594,7 @@ version 16.0
   * the result tables, keyed on the same count (test/check_validate_sync.py pins the cap at
   * every site). A posted draw matrix of many rows is costly to copy: every later
   * estimates store, and the hold the shell takes of the caller's e() at the top of the next
-  * wooldid call, copies its row names, measured at about 0.4 s for 10,000 rows and 38 s for
-  * 65,534 rows per matrix
+  * wooldid call, copies its row names
   if `done' <= c(max_matdim) {
     tempname bdist
     mata: wooldid_bootdist("`acc'", "`bdist'")
@@ -9742,10 +9755,12 @@ version 16.0
   if `ptpdfok' local ptpcrit = invttail(`dfr', (100 - `level')/200)
   else local ptpcrit = invnormal(1 - (100 - `level')/200)
   * the NIS (any-pre-period-individually-significant) pre-test gets its own critical value,
-  * level()-independent. ptpcrit above is a confidence level and belongs to the slope
-  * interval; the NIS threshold is a test size, and the mdt_joint leg below is hard-coded at
-  * .95, so letting level() move one and not the other would power the two detectable-trend
-  * columns of one table at different sizes. it is the normal critical value whether or not
+  * level()-independent. ptpcrit above is the slope interval's critical value at level(); the
+  * NIS threshold is each coefficient's two-sided 5% cutoff, and the mdt_joint leg below is
+  * hard-coded at .95, so letting level() move one and not the other would power the two
+  * detectable-trend columns of one table at different nominal levels (the NIS pre-test's own
+  * size, the chance under no trend that any coefficient is significant, can exceed 5% and is
+  * computed below). ptpniscrit is the normal critical value whether or not
   * the regression has residual df: the NIS size, the mdt_indiv bisection and the boundary rule
   * below evaluate it under the normal law (mvnormalcvqp, or wooldid_ptpqmc above four
   * pre-treatment coefficients), so the pre-test is under the
@@ -9760,8 +9775,8 @@ version 16.0
   * reported window instead understates the implied bias whenever espostlength is
   * smaller than the largest post relative period
   * BOOTSTRAP PATH: hba()/hbi() carry the two hbar scalars already computed at worker
-  * level, so the whole data block below is skipped. It has to be, because `ttrevar' and
-  * `wvar' are worker TEMPVARS (ado ~437 and ~348) that Stata drops when the worker
+  * level, so the whole data block below is skipped. It has to be, because `ttrevar' is a
+  * worker TEMPVAR (as is `wvar' when no weight is given) that Stata drops when the worker
   * exits - and under bootstrap this program is called from the shell, afterwards, so
   * that it reads the bootstrap e(V_es_*) rather than the analytic one it would have
   * seen inside the worker. Everything below this block is pure algebra on
@@ -9938,8 +9953,9 @@ version 16.0
     * coefficient is individually significant at the 5% level under the normal reference
     * (normal critical value, normal-law quadrature). That 5% is deliberate and
     * level()-independent: it matches the .95 hard-coded in the mdt_joint leg below and
-    * Roth's own pretrends convention, so the two detectable-trend columns power tests of
-    * the same size. level() reaches the slope interval (ptpcrit) and nothing here; the
+    * Roth's own pretrends convention, so the two detectable-trend columns power tests at the
+    * same nominal 5% level (the NIS pre-test's size, computed just below, can exceed 5%).
+    * level() reaches the slope interval (ptpcrit) and nothing here; the
     * threshold below is ptpniscrit
     * exact quadrature cost explodes with dimension (~2.9s per evaluation at k=6, ~85
     * evaluations per power level per type), so it serves k <= 4 only; above that one
@@ -10376,7 +10392,8 @@ version 16.0
     * coarser i with unit effects through fe() removes it, and bootstrap() and randinf() do not read
     * this matrix
     if `ptpkeff' < `ptpk' dis as text "{p 0 4 2}Caution: the `ptpty' pre-period variance-covariance block is rank-deficient {bind:(rank `ptpkeff' of `ptpk')}, so the slope, its CI, the joint test and the detectable-trend columns use only `ptpkeff' of the pre-period coefficients.{p_end}"
-    * no joint test on a single pre-treatment coefficient: the slope line carries it. The
+    * no joint test line on a single pre-treatment coefficient: its statistic is then the square
+    * of slope/se on the slope line, whose interval is the same test at level(). The
     * statistic at 2 decimals and the p-value at 3, as the tables' t and p columns. The
     * statistic's format is wide, so a large value keeps its 2 decimals rather than turning to
     * e-notation; Stata itself prints values from about 1e23 in e-notation at any width
@@ -11460,19 +11477,20 @@ version 16.0
 end
 
 * ============================================================================
-* e(V) is diag(se^2): wooldid estimates no cross-estimate covariance, so a test or lincom
-* spanning two of its rows is not valid in general. For one family of rows that is an
+* As the worker first posts it, e(V) is diag(se^2), with no covariance between estimates, so a test
+* or lincom spanning two of its rows is not valid in general. For one family of rows that is an
 * accounting gap rather than a missing estimate. Every reported relative-period effect of an
 * event-study family comes from a single margins call, so that call's r(V) is their complete
-* joint covariance; wooldid captures it and posts it as e(V_es_*), where only honestdid,
-* pretrendtest() and the simultaneous band read it. wooldid_vsplice (further below) copies those
+* joint covariance; wooldid captures it and posts it as e(V_es_*), which honestdid,
+* pretrendtest() and the simultaneous band read. wooldid_vsplice (further below) copies those
 * genuine within-family covariances into the corresponding diagonal blocks of e(V), so that a
 * cross-horizon test or lincom becomes valid on the posted matrix.
 * Scope is the event-study blocks and nothing else. Every off-diagonal between two families,
 * or between a family and a pooled estimate, stays zero - three modes have no delta-method
 * object at all, and the pooled effect is a linear combination of the horizons, so the general
 * matrix would be rank-deficient by construction rather than by accident. No new estimation
-* happens there.
+* happens there. A bootstrap() run later reposts e(V) as the replication covariance
+* (wooldid_bootwire).
 * Labelling is help text plus a stored marker - e(wdid_vcvstate) becomes "analytic-blocks"
 * and e(wdid_vblocks) names the families actually spliced - and deliberately no footer under
 * the printed table.
@@ -12021,23 +12039,6 @@ version 16.0
   }
 end
 
-* THE PART MAP. This program's entire control flow is `part(string)', matched by string
-* equality with NO else - so an unknown or mistyped part prints nothing and returns 0, the
-* silent-option failure this codebase has been bitten by before. Five parts, and four
-* callers take different subsets:
-*   1      header, the iteffects block (existence-gated on e(iteffects)), summary statistics,
-*          the main table
-*   roth   REPLAY ONLY - wooldid_ptpshow, the Roth pre-trend block; on a live run wooldid_ptp
-*          calls wooldid_ptpshow itself, between part(1) and part(2), from the worker on a
-*          plain run and from the shell on the bootstrap path
-*   2      subgroup tables, pairwise contrasts
-*   ri     randomization-inference footer, existence-gated on e(ri_method)
-*   boot   bootstrap footer, existence-gated on e(boot_method)
-* The shell's replay calls all five in order; the randinf path calls 1, 2, ri (no roth -
-* validate refuses pretrendtest under randinf); the bootstrap path calls 1, wooldid_ptp,
-* 2, boot; the worker calls 1 and 2 only, and only when neither engine is active. The two
-* engine footers are mutually exclusive by their gates, so replaying the other kind prints
-* nothing rather than erroring.
 * the lead blank line of the message block. Messages printed before the results header (the
 * cautions and notes of the checks, the verbose narration) form one block between the command
 * line and the header, with one blank line above it and one below it (the header's own, or
@@ -12075,6 +12076,23 @@ cap prog drop wooldid_display
 prog def wooldid_display
 version 16.0
   syntax , part(string)
+  * THE PART MAP. This program's entire control flow is part(string), matched by string
+  * equality with NO else - so, past the two stored-results gates below, an unknown or mistyped
+  * part prints nothing and returns 0. Five parts, and four callers take different subsets:
+  *   1      header, the iteffects block (existence-gated on e(iteffects)), summary statistics
+  *          (with the event-study composition tables), the main table
+  *   roth   REPLAY ONLY - wooldid_ptpshow, the Roth pre-trend block; on a live run wooldid_ptp
+  *          (through wooldid_ptprun) calls wooldid_ptpshow itself, between part(1) and part(2),
+  *          from the worker on a plain run and from the shell on the bootstrap path
+  *   2      subgroup tables, pairwise contrasts, the subgroup equality tests
+  *   ri     randomization-inference footer, existence-gated on e(ri_method)
+  *   boot   bootstrap footer, existence-gated on e(boot_method)
+  * The shell's replay calls all five in order; the randinf path calls 1, 2, ri (no roth -
+  * wooldid_rictl refuses pretrendtest() under randinf()); the bootstrap path calls 1,
+  * wooldid_ptp, 2, boot; the worker calls 1 and 2 only, and only when neither engine is
+  * active. The two engine footers are mutually exclusive by their gates, so replaying the
+  * other kind prints nothing rather than erroring.
+  *
   * replay contract gate: e(wdid_replayv) is the version of the display contract the
   * store was written under. bump the posted value (in wooldid_worker) whenever the
   * display contract changes; the exact match here refuses cross-version replays
@@ -12472,7 +12490,8 @@ version 16.0
       * the above triggers if and only if (a) the variable has an omission flag (and thus was dropped), and
       * (b) it contains _i, _t, and targetflag (and thus is associated with a main treatment effect), and
       * (c) targetflag (omitted or not) has a value of 1 (meaning it is supposed to correspond with a treatment effect), and
-      * (d) base values of 0 are not present anywhere (meaning it is supposed to correspond with a treatment effect)
+      * (d) base values of 0 are not present anywhere (meaning it is supposed to correspond with a treatment
+      *     effect), except on the lattice factor of a level-0 piece under untreatedZero (wd0b, above)
       * note that these conditions are required in combination since some nonsense cells can form with values like "treatflag = 1 for _i == 0 ", which can't occur in the data
       * note also that this doesn't always work very well for continuous treatments - it is really only high value for the regular non contreat items
 
@@ -12970,9 +12989,10 @@ version 16.0
 
   *get min viable _t and max; set up relative period variable to have no negative values
   qui wdx_gstats sum `_t' if `ifstatement', meanonly
-  * min_t counts the realized pre-treatment horizons; when no treated unit is observed at or
-  * before its onset (an onset-period gap, or an onset off the panel's time grid) r(min) is
-  * positive and abs() would invent a pre-window that nothing realizes
+  * min_t is minus the earliest retained relative period, floored at 0: the depth of the
+  * pre-treatment window, which a gap among the realized horizons does not shorten. when no
+  * treated unit keeps a row at or before its onset (an onset-period gap, or an onset off the
+  * panel's time grid) r(min) is positive and abs() would invent a pre-window that nothing realizes
   local min_t = max(0, -r(min))
   local max_t = r(max) + 1
   qui replace `_t' = `_t' + `min_t' + 1
@@ -12985,7 +13005,8 @@ version 16.0
     exit 459
   }
   * produce modified identifiers _i
-  * _i is unit identifiers that are positive integers if i is ever treated in sample and 0 otherwise
+  * _i is assigned row by row within the sample: it is i on the rows that carry a treatment dummy
+  * (_t > 0) and 0 on every other row - never-treated units, and the reference rows of treated units
   qui gen double `_i' = `i' if  `_t' > 0 & `_t' < . & `ifstatement'
   qui replace `_i' = 0 if `_i' == . & `ifstatement'
 
@@ -14094,15 +14115,20 @@ version 16.0
       * every direction returns cancellation residue rather than zeros, so a screen keyed on
       * exact zero stays silent while every standard error in the run is of order 1e-15. the
       * floor is relative to the fit's own largest coefficient, which makes it equivariant in
-      * the units of y - invariant to 8 significant figures across 18 orders of y-scale. an
-      * absolute floor is not, which is why the anchor is there.
+      * the units of y on a linear fit (b moves with y, e(V) with its square) - invariant to 8
+      * significant figures across 18 orders of y-scale. an absolute floor is not, which is why
+      * the anchor is there.
       *
       * the band: write r = sqrt(max|e(V)|) / max|e(b)|, and the screen fires iff r <= 1e-12.
       * across the regression battery's 135 stage-1 fits r runs from 2.3e-04 to 5.6e-01, median
-      * 7.0e-02, so the nearest healthy run sits 8.4 orders above the band. the smallest r a
-      * fit that still carries a residual can reach is 2.6e-09, and that is a model
-      * reproducing its own outcome to nine digits; the residue case sits 2.4 orders below the
-      * band. rescaling a regressor moves b and se together, so the anchor fails safe.
+      * 7.0e-02, so the nearest healthy run sits 8.4 orders above the band. the smallest r seen on
+      * a fit that still carries a residual is 2.6e-09, and that is a model reproducing its own
+      * outcome to nine digits; the residue case sits 2.4 orders below the band. rescaling one
+      * regressor is another matter: the two maxima can sit on different coefficients, so r can
+      * move with it. the screen fires only if the largest coefficient's own se is at most 1e-12
+      * of it, and rescaling a regressor moves its b and se together, so a badly scaled regressor
+      * can hide residue from the screen but trips it only where some coefficient's se is that
+      * small against the coefficient itself.
       *
       * known limit: the residue is accumulated rounding, so on this degeneracy it grows
       * linearly in the row count - r is about 8.0e-18 * N - and crosses the band near 1.2e5
@@ -15208,7 +15234,7 @@ end
 *** its largest and the largest level variance; or a second-half pairwise variance is
 *** missing or <= tol x the largest level variance.
 *** Residue sits near 1e-16 and the smallest real subgroup contrast seen at 3.5e-5, so
-*** tol = 1e-9 has about seven orders of headroom either side.
+*** tol = 1e-9 has seven orders of headroom below it and four and a half above.
 *** A nose call carries no r(V), and margins writes no omission marker under nose, so
 *** there is nothing to screen: not flagged. Sets local fcdeg (0/1).
 cap mata: mata drop wooldid_fcdegx()
@@ -16597,14 +16623,15 @@ real scalar wooldid_bootz0(real colvector v, real scalar b)
 // order statistic at probability p under bstat's rule (integer n*p: the average of the
 // adjacent order statistics; otherwise the ceil(n*p) order statistic) - the rule the
 // percentile interval uses, shared by every bias-corrected endpoint (a plain
-// v[ceil(n*p)] rule disagrees with bstat whenever z0 = 0 and n*alpha is integral,
-// i.e. at exactly half the draws below the comparator).
-// bc = 1 at the bias-corrected and BCa endpoints: there p is normal(2*z0 + invnormal(alpha)),
+// v[ceil(n*p)] rule disagrees with bstat when n*alpha is integral and z0 = 0, i.e. when
+// exactly half the draws lie below the comparator).
+// bc = 1 at the bias-corrected and BCa endpoints: there p is normal(2*z0 + invnormal(alpha))
+// (BCa: normal(z0 + w/(1 - a*w)) with w = z0 + invnormal(alpha), the same at a = 0),
 // which at z0 = 0 returns alpha only to rounding, so an n*p that should be the integer n*alpha
 // lands a few ulps off it and the last bit picked between the averaged and the single order
 // statistic. An n*p within the tie tolerance of an integer counts as that integer, so at z0 = 0
-// the endpoints are the percentile rule's. Elsewhere (the simultaneous-band quantiles) the exact
-// test is kept
+// (and a = 0 under BCa) the endpoints are the percentile rule's. Elsewhere (the
+// simultaneous-band quantiles) the exact test is kept
 real scalar wooldid_bootqs(real colvector v, real scalar p, | real scalar bc)
 {
   real scalar n, x, xr
@@ -16660,7 +16687,7 @@ void wooldid_bootci(string scalar accname, string scalar obsbname, real scalar l
     x = nn*(1-al)
     if (x == floor(x) & x >= 1) cip[2, kcol] = (v[x] + v[min((x+1, nn))])/2
     else cip[2, kcol] = v[max((min((ceil(x), nn)), 1))]
-    // equal-tailed percentile p at the null theta = 0: the exact inversion of the percentile
+    // equal-tailed percentile p at the null theta = 0: the inversion of the percentile
     // interval built directly above, and the reason it is computed here rather than alongside
     // it - same selection, same nn, same guards, so the two cannot drift apart. Weak
     // inequalities on both counts, which is what makes "v[j] > 0 <=> j > m0" hold and with it
@@ -16678,9 +16705,10 @@ void wooldid_bootci(string scalar accname, string scalar obsbname, real scalar l
     // 90/95/99 x nn in {39,40,99,100} x the full enumeration of M draws at -1, Z draws exactly
     // at the null and the rest at +1, which puts the averaged endpoint on the null on purpose)
     // the convention below disagrees 6 times, against 36 for the standard two-sided add-one
-    // 2*(1+min(m0,m1))/(nn+1). The weak inequalities earn that margin - they are the reason a
-    // draw exactly at the null counts against neither side, which is where add-one does its
-    // damage.
+    // 2*(1+min(m0,m1))/(nn+1) (a disagreement: p <= 2*al without the interval lying
+    // strictly to one side of the null, or the reverse). The weak inequalities earn that margin -
+    // they are the reason a draw exactly at the null counts against neither side, which is where
+    // add-one does its damage.
     //
     // Consequence to document: p can print as exactly 0, meaning no completed replication fell
     // on the far side of the null; the resolution is 2/nn. The p is level-independent, so it is
@@ -16698,13 +16726,16 @@ void wooldid_bootci(string scalar accname, string scalar obsbname, real scalar l
     cib[2, kcol] = wooldid_bootqs(v, pu, 1)
     // the BC p-value: the dual of the interval just built, obtained by solving for the
     // level at which a BC endpoint lands exactly on the null. The endpoint at one-sided
-    // level q is v[ceil(nn*normal(2*z0 + invnormal(q)))], so it reaches 0 when
-    // normal(2*z0 + invnormal(q)) equals r0, the rank of 0 among the draws - giving
-    // q = normal(invnormal(r0) - 2*z0) and the two-sided p = 2*min(q, 1-q). With z0 = 0
-    // this collapses to the plain percentile p, which is the right degenerate behaviour.
-    // r0 uses the same weak inequality the percentile p uses, so a draw exactly at the
-    // null counts the same way in both. r0 at 0 or 1 sends invnormal to -/+ infinity and
-    // the p to 0, matching the percentile p's floor rather than inventing a different one
+    // level q is v[ceil(nn*normal(2*z0 + invnormal(q)))] (wooldid_bootqs averages at an integer
+    // rank, so the duality is near-exact, as for the percentile p), so it reaches 0 when
+    // normal(2*z0 + invnormal(q)) equals r0, the rank of 0 among the draws (the share at or
+    // below it) - giving q = normal(invnormal(r0) - 2*z0) and the two-sided p = 2*min(q, 1-q).
+    // With z0 = 0 and no draw exactly at the null this collapses (to rounding) to the plain
+    // percentile p, which is the right degenerate behaviour. A draw exactly at the null counts
+    // in r0 and so toward q only, where the percentile p counts it in both tails: with such
+    // draws the BC p at z0 = 0 can be the smaller. r0 at 0 or 1 would send invnormal to -/+
+    // infinity (Stata returns missing), so q is set to 0 or 1 directly and
+    // the p is 0, matching the percentile p's floor rather than inventing a different one
     r0 = sum(v :<= 0)/nn
     if (r0 <= 0 | r0 >= 1) qbc = (r0 <= 0 ? 0 : 1)
     else qbc = normal(invnormal(r0) - 2*z0)
@@ -16873,10 +16904,12 @@ void wooldid_bootppa(string scalar accname, real scalar ka, real scalar kb, real
 // observed statistic is ranked among them. Conventions:
 //  - tail p: EQUAL-TAILED, p = min(1, 2*min(P_lo, P_hi)), P_lo = (1 + #{s_r <= s_obs})
 //    /(n + 1), P_hi = (1 + #{s_r >= s_obs})/(n + 1) for sampled draws (the add-one
-//    Monte-Carlo-null convention); plain shares #{.}/n when
-//    the element is present in every one of the M enumerated assignments (the observed
-//    assignment is then a member of its own reference set). One convention for every
-//    surface, including the legacy e(ri_p_<est>) scalars.
+//    Monte-Carlo-null convention); under an enumeration, plain shares #{.}/n when
+//    the element is present in every one of the M enumerated assignments, or its draws still
+//    hold the observed assignment's own row and that row carries the observed statistic
+//    (wooldid_rimemb) - the observed assignment is then a member of its own reference
+//    set - and add-one otherwise. One convention for every surface, including the legacy
+//    e(ri_p_<est>) scalars.
 //    Every comparison of a draw with s_obs (or W_obs, |t_obs|) applies the tie rule of
 //    wooldid_tietol: a draw within its tolerance counts as equal.
 //  - interval: the SHIFT interval [b - q_hi, b - q_lo], on the statistic's scale (times
@@ -16893,10 +16926,12 @@ void wooldid_bootppa(string scalar accname, real scalar ka, real scalar kb, real
 //    at every candidate value; the help carries that hedge.
 //  - quadratic-form statistics (across-subgroup equality)
 //    are one-sided upper-tail on a FIXED metric: the randomization-distribution covariance of the
-//    draws (replications plus the observed comparator row, listwise complete; under a
-//    complete exact enumeration the enumerated rows alone, the observed assignment being
-//    one of them), so W_obs and every W_r are exchangeable under the null. No per-replication covariance is
-//    consumed, so the tests exist in both the coefficient and the t-ratio modes.
+//    draws (replications plus the observed comparator row, listwise complete; under an
+//    enumeration that is complete, or that still holds the observed assignment's own row
+//    matching the comparator (wooldid_rimemb), the enumerated rows alone, the observed
+//    assignment being one of them), so W_obs and every W_r are exchangeable under the null.
+//    No per-replication covariance is consumed, so the tests exist in both the coefficient
+//    and the t-ratio modes.
 //  - riabs (absp = 1): the absolute-value convention instead - p = #{|s_r| >= |s_obs|}
 //    with the same add-one / plain-share rule - and the interval its symmetric dual,
 //    [b - q, b + q] with q the level/100 quantile of |s_r| under an enumeration and, for
@@ -16905,9 +16940,10 @@ void wooldid_bootppa(string scalar accname, real scalar ka, real scalar kb, real
 //    band and the off-centre guard stay on the signed equal-tailed quantiles (wooldid_riq)
 //    in both conventions and for both kinds of draws. riside() keeps the two-sided
 //    interval, each endpoint the dual of the one-sided p at al.
-// Row layout of the 13-row per-element kernel: 1 n, 2 s_obs, 3 p, 4 qlo, 5 qhi, 6 sd,
-// 7 lb, 8 ub, 9 se_shift, 10 offcentre flag, 11 bandlo, 12 bandhi (the signed level()
-// quantiles of the null draws), 13 live
+// Row layout of the per-element kernel (18 rows), rows 1-13: 1 n, 2 s_obs, 3 p, 4 qlo, 5 qhi,
+// 6 sd, 7 lb, 8 ub, 9 se_shift, 10 offcentre flag, 11 bandlo, 12 bandhi (the signed level()
+// quantiles of the null draws), 13 live. Rows 14-18 (the one-sided shares and the Monte-Carlo
+// precision of p) are listed inside wooldid_ritail
 // PRECONDITION: v must be SORTED ASCENDING and free of missing. This
 // function never sorts and never checks, so an unsorted v returns a different element of
 // the vector - silently, with no missing and no error. wooldid_ritail's select()+sort is
@@ -16963,8 +16999,8 @@ real scalar wooldid_ritouch(real scalar e, real scalar q, real scalar s)
 // Two ways this returns 0 for a reason other than non-membership, none signalled here:
 // (a) a comparator whose width differs from Am's falls back to the add-one convention -
 // Am is overloaded, and the declared signature hides it: a column vector of statistics from
-// wooldid_ristat/ricellwire, an R x 2 difference column from wooldid_ripw, or an
-// R x m matrix from wooldid_riqf - cm is always one row of the same width;
+// wooldid_ristat/ricellwire, the R x 1 column of differences wooldid_ripw forms from its
+// R x 2 slice, or an R x m matrix from wooldid_riqf - cm is always one row of the same width;
 // (b) a missing value in either row. "Carries the observed statistic" is the tie rule
 // (wooldid_tietol) on every column. wooldid_rirun fills the observed assignment's row
 // from the comparator itself, and the estimand-keyed statistics are held in tempname
@@ -17251,11 +17287,13 @@ void wooldid_ripw(string scalar accname, string scalar cmpname, real scalar ka, 
 // fixed-metric quadratic form. cols: the accumulator columns of the statistic's
 // coefficients; C: the constraint matrix (q x m; the
 // chain contrast for an equality test). Sigma is the covariance of the listwise-complete
-// replication rows PLUS the comparator row over those columns; the metric is
-// correlation-normalised with a relative-rank guard, and a rejected metric
-// posts p = . (never a residual-rank p). W_r = (C a_r)' (C Sigma C')^-1 (C a_r), W_obs the
-// same on the comparator; p is the upper tail, add-one unless every M assignments
-// contributed. Outputs: locals p, n, wobs; matrix outW = the W_r column (missing rows kept)
+// replication rows PLUS the comparator row over those columns - the rows alone under an
+// enumeration that is complete or still holds the observed assignment's own row matching
+// the comparator (wooldid_rimemb); the metric is correlation-normalised with a
+// relative-rank guard, and a rejected metric posts p = . (never a residual-rank p).
+// W_r = (C a_r)' (C Sigma C')^-1 (C a_r), W_obs the same on the comparator; p is the upper
+// tail, add-one where the comparator row was appended and a plain share where it was not.
+// Outputs: locals p, n, wobs; matrix outW = the W_r column (missing rows kept)
 void wooldid_riqf(string scalar accname, string scalar cmpname, string scalar colslist,
                     string scalar Cname, real scalar M, real scalar orow, string scalar outp,
                     string scalar outn, string scalar outwobs, string scalar outW)
@@ -17280,8 +17318,9 @@ void wooldid_riqf(string scalar accname, string scalar cmpname, string scalar co
   if (n < 2) return
   // the observed assignment is already one of the rows whenever its own replication
   // survived listwise on the tested columns - which is what the appending, and the share,
-  // turn on. Appending it there would count it twice: it shrinks the metric and, since that
-  // row's W equals W_obs identically, guarantees nex >= 1. exk is the completeness flag.
+  // turn on. Appending it there would count it twice in the metric, and since that row's W
+  // equals W_obs identically nex >= 1 already, so the add-one would count it twice in the
+  // tail too. exk is the completeness flag.
   exk = (M < . & n == M)
   memb = wooldid_rimemb(A, cm, M, orow)
   CC = (exk | memb ? select(A, ok) : select(A, ok) \ cm)
@@ -17612,8 +17651,8 @@ real scalar wooldid_esrelx(string scalar s)
 // eigenvalue, can flip with the last bit of R, and each flip maps the same normal draws to a
 // different sample, which moved c in its third digit between two runs of one model (default
 // against nofastcollapse, one Stata-MP processor against eight). The symmetric root is a
-// function of R alone. Eigenvalues below 1e-12 of the largest are rounding residue of a
-// null direction and are set to zero, so that residue cannot enter
+// function of R alone. Eigenvalues below 1e-12 of the largest are treated as rounding residue
+// of a null direction and set to zero, so that residue cannot enter
 // the draws either.
 // Horizons with a non-positive or missing variance are dropped from the family before
 // the draw: they have no pointwise interval either.
@@ -17843,23 +17882,28 @@ real scalar wooldid_bootband(string scalar accn, string scalar obsn, string scal
 // px the e(V) row-name prefix for the family ("ES_att_", "ES_ame_it_SG2_", ...).
 // Returns the number of off-diagonal PAIRS written, or 0 when the family was skipped.
 //
-// The whole safety argument is the per-family gate below. Every horizon that carries a
-// positive-finite variance in e(V) must (a) match a row by name and (b) agree with the
-// V_es diagonal to 1e-8 relative. The two are the same quantity computed twice - e(V)
+// The whole safety argument is the per-family gate below. Every V_es row with a
+// positive-finite variance must match an e(V) row by name, and every matched row whose e(V)
+// variance is positive-finite must carry a positive-finite V_es variance that agrees with it
+// to 1e-8 relative. The two are the same quantity computed twice - e(V)
 // squares the standard error column of margins' r(table), V_es is r(V) itself - so on
 // the ordinary analytic path they agree to about 1e-16 (measured), and ANY path where
 // the reported scale is not the margins scale, or the variance is not the margins
 // variance, fails the check and the family is left alone. That single test is what keeps
-// impvalues (per-cluster t-test standard errors), the AMESE-scrubbed rows, a rescaled
-// reporting scale and any future divergence out, without naming any of them.
+// a rescaled reporting scale and any future divergence of the variances out, without
+// naming any of them. (impvalues, with its per-cluster t-test standard errors, and an ame
+// family under AMESE containment have no e(V_es_*) when the splice runs, so they never
+// reach it.) It compares diagonals only, and it walks the V_es rows: an e(V) horizon with
+// no V_es row is neither checked nor spliced.
 // Rows whose e(V) diagonal is NOT positive-finite - a structural zero, or the -1e100
-// sentinel the partial-identification rescue writes - keep a zero row and column: their
+// sentinel the partial-identification rescue writes - are skipped: nothing is written to
+// their row or column, so the off-diagonals keep the zeros they were posted with and the
 // diagonal is left exactly as posted, so a standard error that displays as missing today
 // still does. (Zeroing the whole row and column would guard against `ereturn post'
 // zeroing a nonsymmetric or highly singular VCE wholesale. That hazard does not arise
 // here - the splice reaches e(V) through `ereturn repost', which accepts an indefinite
-// matrix and a -1e100 diagonal verbatim (measured) - so only the off-diagonals are
-// zeroed and the sentinel stands.)
+// matrix and a -1e100 diagonal verbatim (measured) - so the row is left alone and the
+// sentinel stands.)
 real scalar wooldid_vspl(string scalar vn, string scalar en, string scalar px)
 {
   real matrix V, E
@@ -18127,7 +18171,7 @@ program wdx__gegen, rclass
 	if "`fcn'" == "sum" local fcn total
 	if "`fcn'" == "count" & `"`args'"' == "1" local fcn count1
 	if !inlist("`fcn'", "max", "min", "total", "count", "count1", "sd", "tag", "group", "nunique") {
-		di as err "wdx shim: gegen function `fcn'() is not implemented"
+		di as err "{p 0 4 2}Error: something about your given data/specification has uncovered a novel wooldid bug; please report it with information about your situation and the following text: wdx_gegen does not implement `fcn'().{p_end}"
 		exit 198
 	}
 	syntax [if] [, by(varlist)]
@@ -18137,7 +18181,7 @@ program wdx__gegen, rclass
 	local byv `by'
 	if inlist("`fcn'", "tag", "group") {
 		if "`by'" != "" {
-			di as err "egen ... `fcn'() may not be combined with with by"
+			di as err "{p 0 4 2}Error: something about your given data/specification has uncovered a novel wooldid bug; please report it with information about your situation and the following text: wdx_gegen `fcn'() was given by().{p_end}"
 			exit 190
 		}
 		unab byv : `args'
@@ -18331,7 +18375,7 @@ program wdx__gstats, rclass
 	version 16
 	gettoken sub 0 : 0
 	if !inlist("`sub'", "sum", "summ", "summa", "summar", "summari", "summariz", "summarize", "su") {
-		di as err "wdx shim: gstats `sub' is not implemented"
+		di as err "{p 0 4 2}Error: something about your given data/specification has uncovered a novel wooldid bug; please report it with information about your situation and the following text: wdx_gstats does not implement `sub'.{p_end}"
 		exit 198
 	}
 	syntax varname(numeric) [aw pw fw iw] [if] [, MEANonly NODetail Detail]
@@ -18387,7 +18431,7 @@ program wdx__glevelsof, rclass
 	}
 	unab v : `anything'
 	if `: list sizeof v' != 1 {
-		di as err "wdx shim: glevelsof takes one variable here"
+		di as err "{p 0 4 2}Error: something about your given data/specification has uncovered a novel wooldid bug; please report it with information about your situation and the following text: wdx_glevelsof was given more than one variable.{p_end}"
 		exit 198
 	}
 	if _N < 1 {
@@ -18510,7 +18554,7 @@ program wdx__gcollapse, rclass
 		if regexm(`"`tok'"', "^\((.+)\)$") {
 			local stat = regexs(1)
 			if !inlist("`stat'", "sum", "min") {
-				di as err "wdx shim: gcollapse (`stat') is not implemented"
+				di as err "{p 0 4 2}Error: something about your given data/specification has uncovered a novel wooldid bug; please report it with information about your situation and the following text: wdx_gcollapse does not implement (`stat').{p_end}"
 				exit 198
 			}
 			continue
@@ -18964,7 +19008,7 @@ void wdx_gegen_m(string scalar fcn, string scalar src, string scalar byv,
             else res = sqrt(variance(select(x, x :< .)))
         }
 		else if (fcn == "nunique") res = rows(uniqrows(x))
-		else _error(198, "wdx: " + fcn + " needs keys")
+		else _error(198, "wdx_gegen_m(): " + fcn + "() needs by() keys")
 		if (fcn == "sd" & colnonmissing(x) < 2) res = .
 		res = J(n, 1, res)
 	}
@@ -19013,7 +19057,7 @@ void wdx_gegen_m(string scalar fcn, string scalar src, string scalar byv,
 			}
 			res = wdx_expand(nu, lev)
 		}
-		else _error(198, "wdx: unknown fcn " + fcn)
+		else _error(198, "wdx_gegen_m(): unknown function " + fcn)
 	}
 	vi = st_addvar(type, name)
 	if (fcn == "tag") st_store(., vi, full)

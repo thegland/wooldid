@@ -73,8 +73,7 @@ end
 
 * T1: cluster(i) + pretrendtest() -> computes with the caution (not a hard error, since the
 * comparator packages run this test at panel-level
-* clustering with no gate and wooldid's own help twice recommends the clustering that
-* trips the condition; the caution states why the covariance is degenerate)
+* clustering with no gate; the caution states why the covariance is degenerate)
 runjc T1 "cluster(i) pretrendtest(80)" 0 0 1
 
 * T2: safety(off) -> caution + proceed, the joint pre-trend p actually computed

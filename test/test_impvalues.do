@@ -4,9 +4,9 @@
 *
 * Under impvalues every printed t, p and interval comes from a per-row ttest on t(q-1),
 * where q is the number of clusters contributing to that row. e(df_r) carries the MINIMUM IM
-* df across the reported rows, not the stage-1 regression's residual df, which is always
-* larger and would make a hand-run lincom, test or esttab report p-values too small and
-* intervals too narrow against the table wooldid has just printed.
+* df across the reported rows, not the stage-1 regression's residual df, which can be larger
+* (or missing, under poisson) and would then make a hand-run lincom, test or esttab report
+* p-values too small and intervals too narrow against the table wooldid has just printed.
 *
 * I1  the printed p-values reproduce from e(df_r) when the df are common across rows
 * I1b lincom agrees with the printed p and interval

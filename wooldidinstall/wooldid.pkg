@@ -37,7 +37,7 @@ d Requires: Stata 16, reghdfe version 5.7.3, ftools
 d
 d Optional packages: ppmlhdfe
 d
-d Distribution-Date: 20261207
+d Distribution-Date: 20261208
 d
 
 f wooldid.ado

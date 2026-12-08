@@ -144,6 +144,18 @@ if _rc != 198 {
   local ++fails
 }
 
+* ---- I4b: impvalues is refused at parse, by its own message ----
+use "`DATA'/dta_binary", clear
+qui log using gt_i4b.txt, text replace name(gt4b)
+cap noi wooldid y i t ttre, att cluster(i) esprelength(2) espostlength(2) iteffects impvalues
+local i4brc = _rc
+qui log close gt4b
+if `i4brc' != 198 | strpos(fileread("gt_i4b.txt"), "Error: iteffects is not compatible with impvalues.") == 0 {
+  dis as error "I4b FAIL: rc=`i4brc' (expected 198 and the iteffects/impvalues refusal)"
+  local ++fails
+}
+cap erase gt_i4b.txt
+
 * ---- I5: fastnose synergy - full SEs in the table while e(V) is absent ----
 use "`DATA'/dta_binary", clear
 cap noi wooldid y i t ttre, att cluster(i) esprelength(2) espostlength(2) fastnose iteffects
