@@ -1,44 +1,17 @@
 # wooldid for Python: Difference-in-Differences with Staggered Treatment Onset
 
-This package implements the Stata command **wooldid**, version 1.4.2, in Python. It takes a
+This package implements the Stata command **wooldid** in Python. It takes a
 pandas DataFrame and the Stata command's syntax (or the same options as Python keyword
-arguments) and returns the command's stored results under their `e()` names. Neither Stata nor
-its packages are needed.
-
-wooldid offers a suite of tools for implementing difference-in-differences style analyses with
-staggered treatment onset using the two-way fixed effects approach proposed in Wooldridge (2025).
-Features include:
-
-- Estimation of multiple types of overall average treatment effects
-- Estimation of event study style estimates of treatment effects in particular years relative to treatment using the user's choice of a pooled or fixed reference period
-- Estimation of various pre-trend tests: various types of average pre-treatment effects and testing the hypothesis that all pre-treatment relative time period specific effects are zero
-- Estimation of subgroup/treatment-arm specific effects, including comparisons of effects across subgroups, tests for homogeneity of treatment effects across subgroups, and subgroup specific pre-trend tests
-- Estimation of the average marginal treatment effect of a continuous treatment variable (experimental)
-- Production of event study plots, histograms of treatment effects by cohorts, and plots of treatment effects across the distribution of a continuous treatment variable
-- Inference using clustered standard errors, using Ibragimov and Muller (2010) style cluster-robust inference, using randomization inference over the assignment of treatment onset for settings with few treated clusters, and using cluster bootstrap inference (resampling or Bayesian)
-- Roth (2022) pre-trend power diagnostics and a table of cohort-period (i-t) level effects (iteffects)
-- Estimation of treatment effect elasticities and of treatment effects using poisson estimation
+arguments) and returns the command's stored results under their `e()` names. 
+Note that this Python implementation was 100% produced using AI and has been less 
+extensively tested than the Stata version, though the package does appear to produce 
+results that match those from the Stata version across a wide array of cases. 
 
 The options, the estimator and the output are documented in the Stata command's
 [README](../README.md), [help file](../wooldidinstall/wooldid.sthlp) and
 [usage guide](../wooldidinstall/wooldid_agent_guide.md). This file covers what is specific to
-Python.
+the Python build.
 
-## Author Information and Contact
-
-*Author:* Thomas A. Hegland, [thomashegland.com](https://thomashegland.com)
-
-*Citation:* Thomas A. Hegland, 2023. "WOOLDID: Stata module to estimate Difference-in-Differences
-Treatment Effects with Staggered Treatment Onset Using Heterogeneity-Robust Two-Way Fixed Effects
-Regressions," Statistical Software Components S459238, Boston College Department of Economics,
-revised 06 Oct 2023. https://ideas.repec.org/c/boc/bocode/s459238.html
-
-*Disclaimer:* This document reflects only the views of the author and does not necessarily
-represent the views of the United States federal government or any of its departments or
-agencies. The program with which this file is associated is the work of the author and does not
-come with any endorsement by or warranty from the United States government.
-
-*License:* [MIT](LICENSE.txt)
 
 ## How to Install
 
