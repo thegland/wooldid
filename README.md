@@ -4,15 +4,14 @@ This program offers a suite of tools in Stata for implementing difference-in-dif
 
 - Estimation of multiple types of overall average treatment effects
 - Estimation of event study style estimates of treatment effects in particular years relative to treatment using the user's choice of a pooled or fixed reference period
-- Estimation of various pre-trend tests: various types of average pre-treatment effects and testing the hypothesis that all pre-treatment relative time period specific effects are zero
-- Estimation of subgroup/treatment-arm specific effects, including comparisons of effects across subgroups, tests for homogeneity of treatment effects across subgroups, and subgroup specific pre-trend tests
-- Estimation of the average marginal treatment effect of a continuous treatment variable (experimental) 
+- Estimation of various pre-trend tests, including Roth (2022)-inspired pre-trend by test power level diagnostics
+- Estimation of subgroup/treatment-arm specific effects, including comparisons of effects across subgroups 
+- Estimation of the average marginal treatment effect of a continuous treatment variable  
 - Production of event study plots, histograms of treatment effects by cohorts, and plots of treatment effects across the distribution of a continuous treatment variable
-- Inference using clustered standard errors, using Ibragimov and Muller (2010) style cluster-robust inference, using randomization inference over the assignment of treatment onset for settings with few treated clusters, and using cluster bootstrap inference (resampling or Bayesian)
-- Roth (2022) pre-trend power diagnostics and a table of cohort-period (i-t) level effects (iteffects)
+- Inference using clustered standard errors, randomization inference, the bootstrap, the Bayesian bootstrap, and Ibragimov and Muller (2010) style cluster-robust inference
 - Estimation of treatment effect elasticities and of treatment effects using poisson estimation 
 
-A Python implementation of wooldid, which works on pandas DataFrames and does not need Stata, is in [wooldidpython/](wooldidpython/). See its [README](wooldidpython/README.md) for more information.
+A Python implementation of wooldid is also available in [wooldidpython/](wooldidpython/). See its [README](wooldidpython/README.md) for more information. It should match wooldid's Stata output in almost all cases, but is less extensively tested than the Stata version of the program.
 
 &nbsp;
 
@@ -36,7 +35,7 @@ or
   ```
 Note: _wooldid_ requires _reghdfe_, _ftools_, and (for Poisson estimation) _ppmlhdfe_.
 
-To install the Python implementation (see [wooldidpython/README.md](wooldidpython/README.md)):
+For the Python implementation:
 ```
 pip install "git+https://github.com/thegland/wooldid.git#subdirectory=wooldidpython"
 ```
@@ -45,11 +44,7 @@ pip install "git+https://github.com/thegland/wooldid.git#subdirectory=wooldidpyt
     
 ### Short Guide to Syntax
 
-_For more detail on syntax, please refer to wooldid's included Stata help file. This is only a brief overview and does not contain as much detail as the help file._
-
-_A much longer usage guide, written for AI agents and advanced users, is in [wooldidinstall/wooldid_agent_guide.md](wooldidinstall/wooldid_agent_guide.md)._
-
-_The test suite is in [test/](test/README.md)._
+_For maximal detail on syntax and program features, please refer to wooldid's included Stata help file._
 
 ```
 wooldid y i t ttre [if] [aw/pw=weights], options
@@ -80,7 +75,7 @@ wooldid y i t ttre [if] [aw/pw=weights], options
 - esfixedbaseperiod - specifies use of a fixed reference period, rather than a pooled one
 - esprelength(_int>=0_) - number of pre-treatment coefficients
 - espostlength(_int>=0_) - number of post-treatment coefficients
-- pretrendtest(_powerlevels_) - pre-trend testing suite, including Roth (2022)-inspired pre-trend power diagnostics. Presents: the slope of the line fit through the pre-treatment period-specific event horizon coefficients, the joint test of the hypothesis that all pre-treatment coefficients are zero, the probability that at least one pre-treatment coefficient would be statistically significant (at the 5% level) in the absence of a pre-trend, the minimum detectable trend (mdt) that causes a given pre-trend test to reject, the biases in the main treatment effect implied by those smallest detectable pre-trends, the Bayes factors and likelihood ratios associated with those mdts, and simulated event studies given those mdts in the absence of treatment effects. Requires esfixedbaseperiod.
+- pretrendtest(_powerlevels_) - reports suite of pre-trend testing results, including Roth (2022)-inspired diagnostics for each requested test power level 
 - makeplots - produce event study plots
 - esrelativeto(_-int_) - choice of reference period if a fixed period is being used; default: period immediately prior to treatment
 - oostreatedcontrols(_int>=0_) - determines how cohorts treated after the end of the sample are handled
@@ -92,7 +87,7 @@ wooldid y i t ttre [if] [aw/pw=weights], options
 - controls(_fv varlist_) - specify control variables
 - fe(_fv varlist_) - specify additional fixed effects
 - timetrends - include cohort-specific time trends, and make adjustments to estimation process and identification checks to accommodate these trends
-- woolcontrols(_varlist_[, noabsorb]) - implements the specified controls following Wooldridge (2025): for each control x specified, includes cohort i X x interaction terms, period t X x interaction terms, and interactions between the indicators for all non-reference-period cohort-period cells and a version of x that has been de-meaned within i-t cells; if suboption noabsorb is specified, all are placed in the main regression statement. Requires coarse cohorts (many observations per cohort-period)
+- woolcontrols(_varlist_[, noabsorb]) - implements the specified controls following Wooldridge (2025): for each control x specified, includes cohort i X x interaction terms, period t X x interaction terms, and interactions between the indicators for all non-reference-period cohort-period cells and a version of x that has been de-meaned within i-t cells 
 
 ##### Supporting Features: 
 - poisson - switch to poisson estimation
@@ -102,17 +97,16 @@ wooldid y i t ttre [if] [aw/pw=weights], options
 
 ##### Continuous Treatments: 
 - contreat(_variable_) - specifies the continuous treatment variable
+- contreatcontrols(_untreatedZero OR one or more of: basic, byTreated, byTtre, byCohort, byTime_) - specifies what controls for the effect of the continuous treatment outside treated cohort-periods are included; akin to specifying the fixed effects to be included in the binary treatment case
+- contreatwithin - enables estimation of marginal effect of treatment using only within-treated cohort variation in the continuous treatment variable; also allows use of cohort-period fixed effects
 - contreatelasticity - report continuous treatment effects as semi-elasticities in the dose (dyex) rather than as marginal effects (dydx)
 - lattice(), contreatpoly(), and latticeignoreweights - tools for enabling the continuous treatment variable to affect the outcome variable within cohort-periods using a flexible, stepwise function (see help file for details)
-- contreatcontrols(_untreatedZero OR one or more of: basic, byTreated, byTtre, byCohort, byTime_) - specifies what controls for the effect of the continuous treatment outside treated cohort-periods are included; akin to specifying the fixed effects to be included in the binary treatment case
-- contreatwithin - enables estimation of marginal effect of treatment using only within-treated cohort variation in the continuous treatment variable
 -  makecfxplots - produce plots showing the effect of treatment across the distribution of the continuous treatment variable
 -  cfxlattice() - specifies a variable containing the bins in which treatment effects are to be produced for makecfxplots; if not specified, the variable in lattice() will be used
 -  cfxplottypes(_post, pre, and/or integers specifying relative time periods_) - specifies whether the plots showing the effect of treatment across the distribution of the continuous treatment variable will show post-treatment effects, pre-treatment effects, or effects in specific years relative to treatment
 
 ##### Technical Features: 
 - fastnose - fast exploratory mode: point estimates only (no SEs, CIs, p-values, or joint tests)
-- Replay: typing wooldid by itself after an estimation redisplays the full stored results from e() (no options; plots are not redrawn)
 - update - update your local installation of wooldid using the most recent version of wooldid available on GitHub
 - verbose - print updates as estimation progresses and save the results from the underlying regression estimated to a model called ___wooldidfullmodel
 - iteffects - produce the full table of cohort-period (i-t) level effects, labelled by cohort, period, etc.
