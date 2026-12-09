@@ -12,6 +12,8 @@ This program offers a suite of tools in Stata for implementing difference-in-dif
 - Roth (2022) pre-trend power diagnostics and a table of cohort-period (i-t) level effects (iteffects)
 - Estimation of treatment effect elasticities and of treatment effects using poisson estimation 
 
+A Python implementation of wooldid, which works on pandas DataFrames and does not need Stata, is in [wooldidpython/](wooldidpython/). See its [README](wooldidpython/README.md) for more information.
+
 &nbsp;
 
 ### Author Information and Contact
@@ -33,6 +35,11 @@ or
  net install wooldid, from(https://raw.githubusercontent.com/thegland/wooldid/main/wooldidinstall/) replace
   ```
 Note: _wooldid_ requires _reghdfe_, _ftools_, and (for Poisson estimation) _ppmlhdfe_.
+
+To install the Python implementation (see [wooldidpython/README.md](wooldidpython/README.md)):
+```
+pip install "git+https://github.com/thegland/wooldid.git#subdirectory=wooldidpython"
+```
 
 &nbsp;
     

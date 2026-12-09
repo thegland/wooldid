@@ -1,0 +1,37 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "wooldid"
+dynamic = ["version"]
+description = "Difference-in-differences with staggered treatment onset using heterogeneity-robust two-way fixed effects regressions (a Python implementation of the Stata command wooldid)"
+readme = "README.md"
+requires-python = ">=3.9"
+# the repository's MIT licence; LICENSE.txt is a copy of the repository's own and goes into the wheel
+license = { text = "MIT" }
+authors = [{ name = "Thomas A. Hegland" }]
+keywords = ["difference-in-differences", "staggered treatment", "two-way fixed effects", "event study", "econometrics", "Stata"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Topic :: Scientific/Engineering :: Mathematics",
+]
+# lower bounds: the oldest releases the checks against Stata were run with (each supports Python 3.9)
+dependencies = ["numpy>=1.26", "scipy>=1.13", "pandas>=2.2"]
+
+[project.optional-dependencies]
+plots = ["matplotlib>=3.9"]
+
+[project.urls]
+Homepage = "https://github.com/thegland/wooldid"
+Documentation = "https://github.com/thegland/wooldid/blob/main/wooldidinstall/wooldid.sthlp"
+
+[tool.setuptools.dynamic]
+version = { attr = "wooldid.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["src"]

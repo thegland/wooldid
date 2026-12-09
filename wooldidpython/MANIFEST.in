@@ -1,0 +1,3 @@
+# the sdist holds the package only
+prune tests
+global-exclude __pycache__ *.py[cod] .DS_Store
