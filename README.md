@@ -154,5 +154,5 @@ Ibragimov, Rustam and Muller, Ulrich K. t-Statistic Based Correlation and Hetero
 
 Roth, Jonathan. Pretest with Caution: Event-Study Estimates after Testing for Parallel Trends. American Economic Review: Insights, 2022. 
 
-Wooldridge, Jeffrey M. Two-Way Fixed Effects, the Two-Way Mundlak Regression, and Difference-in-differences Estimators. Empirical Economics, 2025.
+Wooldridge, Jeffrey M. Two-way fixed effects, the two-way Mundlak regression, and difference-in-differences estimators. Empirical Economics, 69(5): 2545-2587, 2025. https://doi.org/10.1007/s00181-025-02807-z
 

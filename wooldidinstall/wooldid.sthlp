@@ -990,8 +990,9 @@ Robust Inference. Journal of Business & Economic Statistics, 2010. {p_end}
 {phang} Roth, Jonathan. Pretest with Caution: Event-Study Estimates after Testing for Parallel
 Trends. American Economic Review: Insights, 2022. {p_end}
 
-{phang} Wooldridge, Jeffrey M. Two-Way Fixed Effects, the Two-Way Mundlak Regression, and
-Difference-in-differences Estimators. Empirical Economics, 2025. {p_end}
+{phang} Wooldridge, Jeffrey M. Two-way fixed effects, the two-way Mundlak regression, and
+difference-in-differences estimators. Empirical Economics, 69(5): 2545-2587,
+2025. https://doi.org/10.1007/s00181-025-02807-z {p_end}
 
 
 {marker author}{...}
