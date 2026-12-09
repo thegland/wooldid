@@ -268,8 +268,8 @@ multiple different effect types. ATT effects are computed by averaging observati
 effects (see step 2 in {help wooldid##description:Description} for more on this), weighting the 
 average using whatever weights (if any) are specified in the main regression command.{p_end}
 
-{phang}{opt att_it}: Estimate a simple average of the cohort-period treatment effects (ATT_it).
-This is obtained by estimating ATTs for each i-t cell, and then taking the simple average of those 
+{phang}{opt att_it}: Estimate a simple average of the cohort-period treatment effects (ATT_it). This
+is obtained by estimating ATTs for each i-t cell, and then taking the simple average of those
 i-t specific ATTs. {p_end}
 
 {phang}{opt att_i}: Estimate the simple average of cohort-specific treatment effects (ATT_i). This 
@@ -279,8 +279,8 @@ ATTs. {p_end}
 {phang}{opt att_itime}: Estimate the simple average of cohort-specific simple average treatment
 effects (ATT_itime). Treatment effect calculation here begins like for ATT_it, obtaining 
 cohort-period specific ATTs. Then, the simple average of these i-t level ATTs is taken within 
-cohorts. The presented ATT_itime is the simple average of those cohort-level averages. 
-Equivalent to ATT_it when producing event study horizon-specific estimates. {p_end}
+cohorts. The presented ATT_itime is the simple average of those cohort-level
+averages. Equivalent to ATT_it when producing event study horizon-specific estimates. {p_end}
 
 
 {marker standarderrors}{...}
@@ -354,8 +354,8 @@ treatment onset dates (conditional on being randomized into treatment) across cl
 holding constant the number of clusters per onset date. The alternative 
 ({it:probabilities}) rerandomizes based on 
 user-specified probabilities of being treated in a given period, 
-allowing the number of clusters per onset date to vary across rerandomizations.
-This feature requires use of a clustering scheme where each cluster has only one treatment 
+allowing the number of clusters per onset date to vary across rerandomizations. This
+feature requires use of a clustering scheme where each cluster has only one treatment
 onset date (or is untreated) and where either: (a) all cohorts are (potentially 
 improper) subsets of clusters, or (b) all clusters are subsets of cohorts and cohorts are 
 just groupings of observations by treatment onset date. Caution: in cases where cohorts 
@@ -398,8 +398,8 @@ estimate in absolute value. The confidence intervals, which by default are produ
 quantiles of the RI estimate distribution from the main estimate, are also adjusted and 
 made symmetric based on this. {p_end}
 
-{phang}{opt rit:stat}: Conduct randomization inference based on t-statistics rather than coefficients.
-Comes at great cost with respect to estimation speed. {p_end}
+{phang}{opt rit:stat}: Conduct randomization inference based on t-statistics rather than
+coefficients. Comes at great cost with respect to estimation speed. {p_end}
 
 {phang}{opt reps(#)}: Number of rerandomizations used; default 100.  {p_end}
 
@@ -423,8 +423,8 @@ are only on parallel trends in proportions (e.g., one group is always 2x the oth
 {phang}{opt sum:marystats}: Compute and present summary statistics of the outcome variable y and, if
 present, of the continuous treatment variable contreat. Summary
 statistics are computed overall, within the treatment group by time period (post-treatment
-vs pre-treatment), and within the control group. 
-If event study effects are requested, the composition of
+vs pre-treatment), and within the control group. If
+event study effects are requested, the composition of
 each event study horizon will also be shown (as well as information about the size of the 
 pre-treatment reference group, when {it:esfixedbaseperiod} is not used). {p_end}
 
@@ -463,8 +463,8 @@ effects to be estimated/presented. {p_end}
 {phang}{opt noplotnote}: Disables display of plot footnote specifying CI type.{p_end}
 
 {phang}{opt pretrend:test(powerlevels)}: Reports pre-trend testing results, including 
-Roth (2022)-inspired diagnostics for each requested power level. Reported results include:
-the joint test of the hypothesis that all pre-treatment coefficients are zero, the slope of 
+Roth (2022)-inspired diagnostics for each requested power level. Reported results include: the
+joint test of the hypothesis that all pre-treatment coefficients are zero, the slope of
 the line fit through the pre-treatment event horizon coefficients (with CI, etc.), 
 the probability (given the observed variance-covariance 
 of the pre-treatment coefficients) that at least one pre-treatment coefficient
@@ -475,14 +475,14 @@ the pre-treatment coefficient null to reject (at the 5% level) at
 the user-specified power level, (b) the mdt that causes at least one pre-treatment coefficient 
 to be rejected at the specified power level, and
 (c)/(d) the biases in the main treatment effect implied by those smallest detectable
-pre-trends, conditional on passing the corresponding pre-trend test. 
-An additional table shows, for each mdt, the likelihood ratio (the likelihood of the
+pre-trends, conditional on passing the corresponding pre-trend test. An
+additional table shows, for each mdt, the likelihood ratio (the likelihood of the
 observed pre-treatment coefficients under that trend, relative to no trend) and the Bayes factor
-(the probability of passing the pre-test under that trend, relative to under no trend). 
-A final table shows the event study estimates one would expect to observe given no treatment 
+(the probability of passing the pre-test under that trend, relative to under no trend). A
+final table shows the event study estimates one would expect to observe given no treatment
 effect, given that they pass the given pre-trend test, and given the presence of a pre-trend equal 
-to the mdt. With {it:makeplots}, these will be plotted on an event study plot.
-Note: requires {it:esfixedbaseperiod}. {p_end}
+to the mdt. With {it:makeplots}, these will be plotted on an event study
+plot. Note: requires {it:esfixedbaseperiod}. {p_end}
 
 {phang}{opt oos:treatedcontrols(integer)}: By default, {it:wooldid} uses cohorts treated after the
 end of the sample the same way as never-treated control cohorts (i.e., such cohorts are
@@ -502,14 +502,14 @@ in some untreated reference period. By default, {it:wooldid} uses
 a composite reference period containing all pre-treatment observations for a given cohort, 
 spanning multiple actual 
 time periods. When pre-treatment event study estimates are requested, this requires 
-pulling periods out of each cohort's pre-treatment pooled reference period (shrinking it). 
-Under staggered 
+pulling periods out of each cohort's pre-treatment pooled reference period (shrinking
+it). Under staggered
 onset, if users request the maximum number of pre-treatment event study estimates, this will result 
 in treated cohorts having a single-period reference period, with the period (relative to treatment onset) 
 serving this role varying across cohorts. This can have undesirable consequences and can cause the 
-path of the period-specific event horizon estimates to be unduly influenced by compositional issues. 
-For more saturated specifications, using a fixed reference period ({it:esfixedbaseperiod}) is 
-recommended. This approach forces all cohorts to have their reference period fixed to a specific 
+path of the period-specific event horizon estimates to be unduly influenced by compositional
+issues. For more saturated specifications, using a fixed reference period ({it:esfixedbaseperiod})
+is recommended. This approach forces all cohorts to have their reference period fixed to a specific
 time period relative to treatment onset (by default, the period immediately before treatment). {p_end}
 
  
@@ -538,8 +538,8 @@ observations (set to 0 if not naturally defined within untreated cohort-periods)
 in the continuous treatment variable. This option disables a number of estimability checks 
 that would otherwise cause {it:wooldid} to stop estimation in the absence of any untreated cohorts,
 and causes {it:wooldid} to skip sample cleaning routines that drop time
-periods for which a control cohort is not present. 
-Also allows use of cohort-period fixed effects.  {p_end}
+periods for which a control cohort is not present. Also
+allows use of cohort-period fixed effects. {p_end}
 
 {phang}{opt contreatc:ontrols(contreatcontroltype)}: Specifies what controls for {it:contreat} 
 will be
@@ -550,12 +550,13 @@ the effect of {it:contreat} in a particular way, affecting the nature of the ref
 {it:contreat} to which estimated effects of {it:contreat} in treated cohort-periods are
 compared. This option must be specified to proceed with a continuous treatment, and care must be
 taken when specifying it: different options correspond with very different
-substantive assumptions. See more on this topic in the description section below. Note: 
-attempting to manually specify controls for the continuous treatment variable using {it:controls()} 
+substantive assumptions. See more on this topic in the description section below. Note: attempting
+to manually specify controls for the continuous treatment variable using {it:controls()}
 is not recommended, and will likely break effect estimation or inference. {p_end}
 
 {phang} {ul:{it:contreatcontroltype}:} untreatedZero; or one or more of the following: basic, byTreated,
 byTtre, byCohort, and byTime  {p_end}
+{synoptset 20 tabbed}{...}
 {synopt : {it:-basic}} Controls for the effect of contreat (i.e., for f(Contreat_jt)) are added
 without any interactions.  {p_end}
 {synopt : {it:-byTreated}} Controls for the effect of contreat are interacted with indicators for
@@ -761,10 +762,10 @@ variable.  {p_end}
 following Wooldridge (2025). For each control {it:x}, includes: cohort {it:i} X {it:x}
 interaction terms, period {it:t} X {it:x} interaction terms, and interactions between the indicators
 for all non-reference-period cohort-period cells and a version of {it:x} that has been de-meaned
-within {it:i-t} cells. Requires coarse cohorts (many observations per cohort-period). 
-To speed estimation, by default, all of these terms are absorbed with the
-fixed effects in {it:reghdfe} (or {it:ppmlhdfe} under {it:poisson}). 
-If suboption {it:noabsorb} is specified, all are placed in the main
+within {it:i-t} cells. Requires coarse cohorts (many observations per cohort-period). To
+speed estimation, by default, all of these terms are absorbed with the
+fixed effects in {it:reghdfe} (or {it:ppmlhdfe} under {it:poisson}). If
+suboption {it:noabsorb} is specified, all are placed in the main
 regression statement, potentially resolving issues where these interaction terms force treatment
 effects to be dropped (arising in the presence of small cohorts, small periods, etc.). For greater
 fidelity to the Wooldridge approach, use non-time-varying controls with cohorts that represent
