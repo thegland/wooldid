@@ -554,20 +554,20 @@ substantive assumptions. See more on this topic in the description section below
 to manually specify controls for the continuous treatment variable using {it:controls()}
 is not recommended, and will likely break effect estimation or inference. {p_end}
 
-{phang} {ul:{it:contreatcontroltype}:} untreatedZero; or one or more of the following: basic, byTreated,
-byTtre, byCohort, and byTime  {p_end}
+{phang} {ul:{it:contreatcontroltype}:} untreatedZero; or one *or more* of the following: basic, 
+byTreated, byTtre, byCohort, and byTime  {p_end}
 {synoptset 20 tabbed}{...}
-{synopt : {it:-basic}} Controls for the effect of contreat (i.e., for f(Contreat_jt)) are added
+{synopt : {it:basic}} Controls for the effect of contreat (i.e., for f(Contreat_jt)) are added
 without any interactions.  {p_end}
-{synopt : {it:-byTreated}} Controls for the effect of contreat are interacted with indicators for
+{synopt : {it:byTreated}} Controls for the effect of contreat are interacted with indicators for
 membership in the treatment group and in the control group. {p_end}
-{synopt : {it:-byTtre}} Controls for the effect of contreat are interacted with indicators for
+{synopt : {it:byTtre}} Controls for the effect of contreat are interacted with indicators for
 membership in each treatment onset group and in the control group.  {p_end}
-{synopt : {it:-byCohort}} Controls for the effect of contreat are interacted with cohort (i)
+{synopt : {it:byCohort}} Controls for the effect of contreat are interacted with cohort (i)
 membership indicators.  {p_end}
-{synopt : {it:-byTime}} Controls for the effect of contreat are interacted with time period (t)
+{synopt : {it:byTime}} Controls for the effect of contreat are interacted with time period (t)
 indicator variables. {p_end}
-{synopt : {it:-untreatedZero}} Special option to formulate the regression to work when a continuous
+{synopt : {it:untreatedZero}} Special option to formulate the regression to work when a continuous
 treatment variable is always equal to 0 outside of treated cohort-periods. Setting
 the continuous treatment variable to always equal 0 outside of treated cohort-periods can be an
 appropriate way to handle cases where the variable is unknowable or undefined outside
@@ -599,32 +599,32 @@ using a lattice variable (as though you specified a lattice variable that is alw
 reasons: clustered standard error computation will often fail if multiple clusters are not
 represented at each lattice point. Lattice type options include: {p_end}
 {synoptset 20 tabbed}{...}
-{synopt : {it:-all}} Quantiles are formed looking at the full, within-sample distribution of the
+{synopt : {it:all}} Quantiles are formed looking at the full, within-sample distribution of the
 continuous treatment variable, including values for untreated observations. {p_end}
-{synopt : {it:-byTime}} Quantiles are formed using the distribution of the continuous treatment
+{synopt : {it:byTime}} Quantiles are formed using the distribution of the continuous treatment
 variable within each time period t separately. Observations will thus be placed in the
 lowest quantile bin if their value of {it:contreat} is in the lowest 1/{it:latticenum} of the
 distribution for their time period, even if their value would be high in the sample
 overall.  {p_end}
-{synopt : {it:-byTreated}} Quantiles are formed separately in the treated and untreated
+{synopt : {it:byTreated}} Quantiles are formed separately in the treated and untreated
 groups. {p_end}
-{synopt : {it:-byTtre}} Quantiles are formed separately for the control group and for each treatment
+{synopt : {it:byTtre}} Quantiles are formed separately for the control group and for each treatment
 onset cohort. {p_end}
-{synopt : {it:-byCohort}} Quantiles are formed separately within each cohort i. {p_end}
-{synopt : {it:-byTreatedByTime}} Quantiles are formed by time period t, separately for the treated
+{synopt : {it:byCohort}} Quantiles are formed separately within each cohort i. {p_end}
+{synopt : {it:byTreatedByTime}} Quantiles are formed by time period t, separately for the treated
 and untreated groups.  {p_end}
-{synopt : {it:-byTtreByTime}} Quantiles are formed by time period t, separately for the control group
+{synopt : {it:byTtreByTime}} Quantiles are formed by time period t, separately for the control group
 and each treatment onset cohort. {p_end}
-{synopt : {it:-byCohortByTime}} Quantiles are formed separately by cohort and time period t. {p_end}
-{synopt : {it:-baseTreated}} Quantiles are formed within the treated group. These quantile range
+{synopt : {it:byCohortByTime}} Quantiles are formed separately by cohort and time period t. {p_end}
+{synopt : {it:baseTreated}} Quantiles are formed within the treated group. These quantile range
 definitions are then used to define lattice points for the rest of the sample. {p_end}
-{synopt : {it:-baseTreatedRef}} Quantiles are formed within the reference period for the treated
+{synopt : {it:baseTreatedRef}} Quantiles are formed within the reference period for the treated
 group. These quantile range definitions are then used to define lattice points
 for the rest of the sample. {p_end}
-{synopt : {it:-baseTreatedPost}} Quantiles are formed within the treated period for the treatment
+{synopt : {it:baseTreatedPost}} Quantiles are formed within the treated period for the treatment
 group. These quantile range definitions are then used to define lattice points
 for the rest of the sample. {p_end}
-{synopt : {it:-baseTreatedPre}} Quantiles are formed within the full pre-treatment period for the
+{synopt : {it:baseTreatedPre}} Quantiles are formed within the full pre-treatment period for the
 treatment group. These quantile range definitions are then used to define lattice
 points for the rest of the sample. {p_end}
 
