@@ -108,7 +108,7 @@ treatment once entered. {p_end}
 {opt sub:groups(variable[>=0 int])}  {p_end}
 
 {synopt : {help wooldid##continuous:Continuous Treatments:}} {opt contreat(variable[numerical])}
-{opt contreatelas:ticity}  {opt contreatw:ithin} {opt contreatc:ontrols(controltype)} 
+{opt contreatelas:ticity}  {opt contreatw:ithin} {opt contreatc:ontrols(contreatcontroltype)} 
 {opt contreatp:oly(+int)} {opt lattice(variable[+int] OR latticetype latticenum)}
 {opt latticeig:noreweights} {opt makec:fxplots} {opt cfxlattice(variable[+int])}
 {opt cfxplott:ypes(post, pre, and/or integers specifying relative time periods)}
@@ -201,7 +201,7 @@ modification. The user can switch from standard regression to poisson regression
 or can add controls and fixed effects to the underlying regression, without any essential
 modification to the margins calculation stage of estimation. Effects specific to particular 
 subgroups may be estimated simply by
-averaging the individual level effects for observations within a specified subgroup; {it:wooldid} can then 
+averaging the individual-level effects for observations within a specified subgroup; {it:wooldid} can then 
 compare the
 subgroup-specific effects pairwise and jointly. This can be useful for tests of differences
 in treatment efficacy across treatment arms and can be used to replicate functionality that
@@ -349,7 +349,7 @@ specified file.  {p_end}
 {dlgtab:Randomization Inference}
 
 {phang}{opt randinf(shuffle|probabilities)}: Produce confidence intervals and p-values via
-randomization inference. The default ({it:shuffle}) rerandomizes treatment status and 
+randomization inference. The suboption ({it:shuffle}) rerandomizes treatment status and 
 treatment onset dates (conditional on being randomized into treatment) across clusters, 
 holding constant the number of clusters per onset date. The alternative 
 ({it:probabilities}) rerandomizes based on 
@@ -358,7 +358,7 @@ allowing the number of clusters per onset date to vary across rerandomizations.
 This feature requires use of a clustering scheme where each cluster has only one treatment 
 onset date (or is untreated) and where either: (a) all cohorts are (potentially 
 improper) subsets of clusters, or (b) all clusters are subsets of cohorts and cohorts are 
-just grouping of observations by treatment onset date. Caution: in cases where cohorts 
+just groupings of observations by treatment onset date. Caution: in cases where cohorts 
 contain more than 1 cluster, rerandomization will break user-specified controls that 
 depend on cohort membership (e.g., variables that consist of a control x multiplied by an 
 indicator for being a member of a given cohort). This occurs because, in this case,  
@@ -366,7 +366,7 @@ rerandomization requires rebuilding the cohort variable within
 each rerandomization. However, you can still use {it:woolcontrols()} or include the 
 cohort variable itself in your list of FE or controls (e.g., i.i##c.x), as the cohort 
 variable will be 
-automatically substituted for the correctly rebuilt cohort variable. Controls that 
+automatically replaced with the correctly rebuilt cohort variable. Controls that 
 depend on treatment onset timing in some way will be similarly problematic. {p_end}
 
 {phang}{opt ristr:ata(variable)}: Specify strata containing clusters such that, with
@@ -505,7 +505,7 @@ time periods. When pre-treatment event study estimates are requested, this requi
 pulling periods out of each cohort's pre-treatment pooled reference period (shrinking it). 
 Under staggered 
 onset, if users request the maximum number of pre-treatment event study estimates, this will result 
-in treated cohorts having a single period reference period, with the period (relative to treatment onset) 
+in treated cohorts having a single-period reference period, with the period (relative to treatment onset) 
 serving this role varying across cohorts. This can have undesirable consequences and can cause the 
 path of the period-specific event horizon estimates to be unduly influenced by compositional issues. 
 For more saturated specifications, using a fixed reference period ({it:esfixedbaseperiod}) is 
