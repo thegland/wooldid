@@ -1,5 +1,5 @@
 
-*! version 1.4.2 2026-12-08  wooldid
+*! version 1.4.3 2026-12-13  wooldid
 * Author: Thomas Hegland, Agency for Healthcare Research and Quality
 * Contact: thomas.hegland@ahrq.hhs.gov, @thomas_hegland (twitter), thomashegland.com
 * This code file is the work of the author. The code comes with no endorsement, guarantee, or warranty
@@ -14379,7 +14379,7 @@ version 16.0
     if "`saveplots'" != "" & "`dataonly'" == "" & `hasb' qui graph save "`saveplots'_`nm'.gph", `replace'
     if "`saveplots'" != "" & "`mixed'" == "" {
       tempfile part
-      qui save `part'
+      qui save "`part'"
       frame `af' {
       * the `cap' here has no stated cause and no realistic one: every part file is built
       * by the same seven gen statements above (str32 matname plus six doubles), so the
@@ -14388,7 +14388,7 @@ version 16.0
       * silent no-op the shell's analytic twin of this write explicitly refuses (it uses
       * `cap noi' and prints a caution). Left as is: bringing it under the
       * same rule would change behaviour
-        cap append using `part'
+        cap append using "`part'"
       }
     }
   }

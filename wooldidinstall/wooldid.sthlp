@@ -1,5 +1,5 @@
 {smcl}
-{* *! version 1.4.2 2026-12-08}{...}
+{* *! version 1.4.3 2026-12-13}{...}
 {vieweralsosee "reghdfe" "help reghdfe"}{...}
 {vieweralsosee "ftools" "help ftools"}{...}
 {vieweralsosee "ppmlhdfe" "help ppmlhdfe"}{...}
@@ -44,7 +44,7 @@ simultaneous bands, and Ibragimov and Muller (2010) style cluster-robust inferen
 {help wooldid##author:Author Info and How to Cite}, {help wooldid##disclaimer:Disclaimer} {p_end}
 
 {pstd}{ul:Dependencies:} {cmd:wooldid} requires users have Stata 17 or higher installed (should also work with Stata 16, but this is less extensively tested),
-{help reghdfe} version 5.7.3 or higher, 
+{help reghdfe},
 {help ftools}, and {help ppmlhdfe} (for Poisson estimation). {p_end}
 
 {pstd}{ul:GitHub Link:} {browse "https://github.com/thegland/wooldid/"} - the command
