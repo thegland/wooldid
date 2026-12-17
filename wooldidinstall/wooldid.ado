@@ -2262,7 +2262,7 @@ syntax [varlist(numeric default=none)] [if/] [aw fw pw / ] , [att att_it att_iti
   if "`verbose'" != "" local wdddk
   wooldid_ccscreen , iv(`_i') tv(`_t') tf(`targetflag') wt(`w') es(`esamp') ifs(`ifstatement') mint(`min_t') ui(`i') ut(`t') lat(`lattice') ct(`contreat') cc(`contreatcontrols') ics(`interlist') icn(`woolcontrols') icz(`woolzero') icv(`=cond("`wclay'" == "noabsorb", "`wcxz'", "")') wfe(`fe') wca(`=cond("`wclay'" == "full" | "`wclay'" == "fallback", "1", "")') sw(`safety') si(`safetyinput') `verbose' `poisson' `fastnose' latv(`latticevar') rm(`wdrepmode') pm(`randinf') dd(`wdddk')
   if `wdddn' > 0 | `wdddp' > 0 wooldid_dosedropsay , sw(`safety') lat(`lattice') el(`contreatelasticity'`contreatwithin')
-  if "`controls'" != "" wooldid_ctrldrop , xv(`controls') other(`fe' `woolcontrols' `contreat') si(`safetyinput') rm(`wdrepmode')
+  if "`controls'" != "" wooldid_ctrldrop , xv(`controls') other(`fe' `woolcontrols' `contreat') rm(`wdrepmode')
 
 
 
@@ -12870,11 +12870,11 @@ end
 cap prog drop wooldid_ctrldrop
 prog def wooldid_ctrldrop
 version 16.0
-  syntax , xv(string asis) [other(string asis) si(string) rm(string)]
-  * Only explicit safety(off) relaxes this check. Once a caution is pending
-  * or printed, further unchecked draws cannot add a second one.
+  syntax , xv(string asis) [other(string asis) rm(string)]
+  * Omitted controls warrant one caution at any safety setting. Once it is
+  * pending or printed, later draws can skip this check.
   local notice ${WOOLDID_INCALL}
-  if "`rm'" != "" & "`si'" == "off" & "`notice'" != "" {
+  if "`rm'" != "" & "`notice'" != "" {
     if scalar(`notice') != "" exit
   }
   * Keep a level list such as i(1 2).g attached to its variable.
@@ -12900,22 +12900,13 @@ version 16.0
     if `: list name in bvars' continue
     local omitted `omitted' `name'
   }
-  if "`omitted'" != "" & "`rm'" != "" {
-    if "`notice'" != "" {
-      if scalar(`notice') == "" scalar `notice' = "`omitted'"
-    }
-    if "`si'" != "off" exit 322
+  if "`omitted'" == "" exit
+  if "`rm'" != "" {
+    if "`notice'" != "" scalar `notice' = "`omitted'"
+    exit
   }
-  if "`omitted'" != "" & "`rm'" == "" {
-    if "`si'" != "off" {
-      dis as error "{p 0 4 2}Error: the regression omitted the following from controls(): `omitted'. This can reflect collinearity or a large level relative to variation within the fixed effects. If the omission is unexpected, consider centering the affected controls.{p_end}"
-      exit 322
-    }
-    else {
-      if "`notice'" != "" scalar `notice' = "."
-      wooldid_lead dis as text "{p 0 4 2}Caution: the regression omitted the following from controls(): `omitted'. This can reflect collinearity or a large level relative to variation within the fixed effects. If the omission is unexpected, consider centering the affected controls.{p_end}"
-    }
-  }
+  if "`notice'" != "" scalar `notice' = "."
+  wooldid_lead dis as text "{p 0 4 2}Caution: the regression omitted the following from controls(): `omitted'. This can reflect collinearity or a large level relative to variation within the fixed effects. If the omission is unexpected, consider centering the affected controls.{p_end}"
 end
 
 * Report the first affected replication after the progress line, even if

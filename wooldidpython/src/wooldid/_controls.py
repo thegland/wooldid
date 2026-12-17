@@ -44,7 +44,6 @@ from typing import Dict, List
 
 import numpy as np
 
-from ._errors import WooldidError
 from ._fv import Design, parse_terms, term_variables
 from ._prep import by_max, by_min, by_sum
 from ._syntax import split_words
@@ -95,16 +94,12 @@ def control_screen(run) -> None:
             run.observed_log.caution(
                 f"Caution: {replicated}{names}. Check for collinearity and consider centering the affected controls."
             )
-        if run.safetyinput != "off":
-            raise WooldidError("", rc=322)
         return
     text = (
         f"{observed}{names}. "
         "This can reflect collinearity or a large level relative to variation within the fixed effects. "
         "If the omission is unexpected, consider centering the affected controls."
     )
-    if run.safetyinput != "off":
-        raise WooldidError("Error: " + text, rc=322)
     run.log.caution("Caution: " + text)
 
 

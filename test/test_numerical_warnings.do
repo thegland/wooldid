@@ -1,5 +1,5 @@
 * test_numerical_warnings.do - diagnostics without altering the requested model.
-* C: an omitted standalone control stops estimation unless safety(off) is explicit.
+* C: an omitted standalone control prompts a caution at every safety setting.
 * D: small dose units prompt a caution, including before a dose-term refusal.
 * R: check the same rules inside the bootstrap and exact randomization inference.
 * Run from test/: "<stata>" -e do test_numerical_warnings.do
@@ -74,23 +74,33 @@ nwrun : `pp' controls(x)
 nwsee C1 0 0 "`omitted'"
 nwcheck C2 : abs(_b[main_att] - el(`b0',1,1)) > .01
 nwrun : `pp' controls(xbig)
-nwsee C3 322 1 "Error: `omitted': xbig."
-nwsee C4 322 1 "`advice'"
+nwsee C3 0 1 "Caution: `omitted': xbig."
+nwsee C4 0 1 "`advice'"
+nwcheck C4b : mreldif(e(b), `b0') < 1e-8 & mreldif(e(V), `v0') < 1e-8
 nwrun : `pp' controls(xbig) safety(off)
 nwsee C5 0 1 "Caution: `omitted': xbig."
 nwsee C6 0 1 "`advice'"
 nwcheck C7 : mreldif(e(b), `b0') < 1e-8 & mreldif(e(V), `v0') < 1e-8
 nwrun : `pp' controls(trend)
-nwsee C8 322 1 "Error: `omitted': trend."
+nwsee C8 0 1 "Caution: `omitted': trend."
 nwrun : `ols' controls(c.xlin)
-nwsee C9 322 1 "Error: `omitted': xlin."
+nwsee C9 0 1 "Caution: `omitted': xlin."
 
 * Genuine redundancy can produce the same marker. The diagnostic names
 * the omitted controls together and leaves the interpretation to the user.
-nwrun : `ols' controls(absorbed)
-nwsee C10 322 1 "Error: `omitted': absorbed."
+nwrun : `ols' controls(absorbed) safety(on)
+nwsee C10 0 1 "Caution: `omitted': absorbed."
 nwrun : `ols' controls(xlin absorbed) safety(off)
 nwsee C11 0 1 "Caution: `omitted': xlin absorbed."
+
+* With two identical columns, keep the same estimates and covariance as with x alone.
+clonevar xcopy = x
+qui `ols' controls(x)
+matrix `b0' = e(b)
+matrix `v0' = e(V)
+nwrun : `ols' controls(x xcopy) safety(on)
+nwsee C11b 0 1 "Caution: `omitted': xcopy."
+nwcheck C11c : mreldif(e(b), `b0') < 1e-8 & mreldif(e(V), `v0') < 1e-8
 
 * The ## form expands to a bare xlin and interactions. Only standalone
 * controls qualify. Base levels, explicit omissions and repeats do not.
@@ -163,33 +173,32 @@ nwrun : wooldid yp co t onset, `opts' poisson
 nwsee D13 0 1 "`tiny'"
 gen double zcontrol = 1e7 + runiform()
 nwrun : wooldid y co t onset, cluster(id) contreat(d) contreatcontrols(basic) controls(zcontrol)
-nwsee D14 322 1 "`tiny'"
-nwsee D15 322 1 "Error: `omitted': zcontrol."
+nwsee D14 0 1 "`tiny'"
+nwsee D15 0 1 "Caution: `omitted': zcontrol."
 
-* R. A small dose prints once. Explicit safety(off) also allows a control
-* omitted in the observed fit and every draw. The internal relaxation of
-* safety by contreatwithin does not waive the control error.
+* R. Each caution prints once, even if the control is omitted in the
+* observed fit and every draw. contreatwithin also keeps the caution.
 qui replace d = x*.0008
 local boot bootstrap(standard) reps(4) rseed(19)
 nwrun : `fit' contreatpoly(2) `boot'
 nwsee R1 0 1 "`tiny'"
 nwcheck R2 : e(boot_completed) == 4
-nwrun : wooldid y co t onset, cluster(id) controls(zcontrol) safety(off) `boot'
+nwrun : wooldid y co t onset, cluster(id) controls(zcontrol) safety(on) `boot'
 nwsee R3 0 1 "Caution: `omitted': zcontrol."
 nwsee R3b 0 0 "`draw'"
 nwcheck R4 : e(boot_completed) == 4
 qui replace d = x
 nwrun : wooldid y co t onset, cluster(id) controls(zcontrol) contreat(d) contreatcontrols(basic) contreatwithin
-nwsee R5 322 1 "Error: `omitted': zcontrol."
+nwsee R5 0 1 "Caution: `omitted': zcontrol."
 
 * Losing the one outlier makes the shifted control disappear only in
-* some bootstrap draws. The usual failure monitor should see these.
+* some bootstrap draws. Keep those draws and report the omission once.
 gen double rare = zcontrol
 qui replace rare = -1e7 if id == 1 & post
 nwrun : wooldid y co t onset, cluster(id) controls(rare) `boot'
-nwsee R6 459 1 "20% of bootstrap replicates have failed to estimate"
-nwsee R7 459 0 "`omitted'"
-nwsee R7b 459 1 "`draw': rare."
+nwcheck R6 : e(boot_completed) == 4 & e(boot_failed) == 0
+nwsee R7 0 0 "`omitted'"
+nwsee R7b 0 1 "`draw': rare."
 nwrun : wooldid y co t onset, cluster(id) controls(rare) `boot' safety(off)
 nwsee R8 0 0 "`omitted'"
 nwsee R8b 0 1 "`draw': rare."
@@ -212,11 +221,11 @@ gen y = rnormal() + x + (t >= onset)
 local ri wooldid y co t onset, controls(x) cluster(co) fastnose randinf(shuffle) riexact
 nwrun : `ri'
 nwsee R11 0 1 "`draw': x."
-nwcheck R12 : e(ri_completed) == 9 & e(ri_failed) == 3
+nwcheck R12 : e(ri_completed) == 12 & e(ri_failed) == 0
 nwrun : `ri' safety(off)
 nwsee R13 0 1 "`draw': x."
 nwcheck R14 : e(ri_completed) == 12 & e(ri_failed) == 0
 
-if $NW_N != 49 nwfail "checks run: $NW_N, want 49"
+if $NW_N != 52 nwfail "checks run: $NW_N, want 52"
 if $NW_FAILS == 0 di as result "NUMERICAL_WARNINGS_ALL_PASS"
 else di as error "NUMERICAL_WARNINGS_FAILS=$NW_FAILS"
