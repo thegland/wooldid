@@ -757,9 +757,9 @@ specification as controls, without any modification. {p_end}
 
 {phang}{opt fe()}: Specify categorical fixed effects, interactions of categorical variables,
 or group-specific slopes such as {cmd:i.x#c.x2}. Note: categorical-continuous interactions 
-must be specified using '#' notation rather than '##' notation, and may not involve 
-multiple interactions with multiple continuous variables. For numerical stability, 
-consider placing categorical-continuous interactions in {opt controls()} and/or 
+must be specified using '#' notation rather than '##' notation, and may not involve
+interactions with multiple continuous variables. For numerical stability,
+consider placing categorical-continuous interactions in {opt controls()} and/or
 centering continuous control variables within the groups they are interacted with. {p_end}
 
 {phang}{opt timetrend:s}: Control for cohort-specific time trends in the regression (i.e., for
@@ -825,14 +825,10 @@ option also stores the underlying regression model used by {it:wooldid} to
 cohort, period, etc. Not available with continuous treatments. {p_end}
 
 {phang}{opt safety(string)}: When {it:safety(off)} is not explicitly specified, {it:wooldid} will
-caution the user or halt estimation when {it:wooldid} is likely to yield unreliable estimates. Most
-important among these checks are tests for whether or not a variable intended to capture the
-treatment effect in a given i-t cell was dropped from the underlying regression for
-multicollinearity, as may occur if one's fixed effects or continuous treatment control variables
-partial out one of the main effects. Identification failures of this sort will generally be
-detected,
-though not necessarily when the problem concerns continuous treatments being analyzed with a lattice
-or with polynomial terms.   {p_end}
+tend to halt estimation when it is likely to yield unreliable estimates - for example,
+when key variables have been dropped from the regression specification for multicollinearity or other 
+reasons. Specifying {it:safety(off)} overrides some of these checks, especially those for problems
+of ambiguous severity. {p_end}
 
 
 
