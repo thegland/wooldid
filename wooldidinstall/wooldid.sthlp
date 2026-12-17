@@ -51,9 +51,9 @@ simultaneous bands, and Ibragimov and Muller (2010) style cluster-robust inferen
 {it:wooldid, update} will cause this program to update itself using the materials
 at this link. {p_end}
 
-{pstd}{ul:Update Changelog:} {it:wooldid} version 2.0 introduces bootstrap inference,
+{pstd}{ul:Changelog:} {it:wooldid} version 2.0 introduces bootstrap inference,
 randomization inference, simultaneous band estimation for event study plots,
-an improved pre-trend testing suite {it:pretrendtest()}, automated implementation
+an improved pre-trend testing suite ({it:pretrendtest()}), automated implementation
 of Wooldridge (2025)-style controls, and a number of other minor features.
 Additionally, program speed has been substantially
 improved, a number of bugs have been fixed, {it:wooldid}'s ability to identify
