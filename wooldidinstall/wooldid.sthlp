@@ -1,5 +1,5 @@
 {smcl}
-{* *! version 1.4.3 2026-12-13}{...}
+{* *! version 2.0 2026-12-16}{...}
 {vieweralsosee "reghdfe" "help reghdfe"}{...}
 {vieweralsosee "ftools" "help ftools"}{...}
 {vieweralsosee "ppmlhdfe" "help ppmlhdfe"}{...}
@@ -320,8 +320,10 @@ each replicate involves re-estimation after multiplying each observation's
 (or cluster of observations') sample weight(s) with a Dirichlet weight. Note: the Bayesian bootstrap is
 not available with {it:att_it}, {it:att_i}, or {it:att_itime}. {p_end}
 
-{phang}{opt bootci:type(percentile|bc|bca|wald)}: Select the type of confidence interval and p-value
-shown. By default, the CI and p-value are based on percentiles of the bootstrap replicate 
+{phang}{opt bootci:type(percentile|bc|bca|wald)}: This option governs the confidence intervals and
+p-values reported for individual estimates and pairwise subgroup comparisons. (Joint tests of
+subgroup equality always use a recentered bootstrap distribution and a quadratic test statistic.)
+By default, the CI and p-value are based on percentiles of the bootstrap replicate
 distribution ({it:percentile}). Specify {it:wald} to obtain CIs and p-values based on the
 bootstrapped standard error (the standard deviation of the bootstrap distribution) coupled with
 either a normal or 
@@ -364,7 +366,7 @@ depend on cohort membership (e.g., variables that consist of a control x multipl
 indicator for being a member of a given cohort). This occurs because, in this case,  
 rerandomization requires rebuilding the cohort variable within 
 each rerandomization. However, you can still use {it:woolcontrols()} or include the 
-cohort variable itself in your list of FE or controls (e.g., i.i##c.x), as the cohort 
+cohort variable itself in your list of FE or controls (e.g., i.i#c.x), as the cohort
 variable will be 
 automatically replaced with the correctly rebuilt cohort variable. Controls that 
 depend on treatment onset timing in some way will be similarly problematic. {p_end}
@@ -583,6 +585,16 @@ sample, as well as y and contreat variables that are not sparsely distributed. N
 {phang}{opt contreatp:oly(integer)}: Includes polynomial terms in {it:contreat} of the specified
 degree.  {p_end}
 
+{pmore}Very small doses or powers of the dose can make estimates and standard errors
+unreliable. Let M be the largest absolute dose among eligible observations after sample
+restrictions and cell drops, and p the polynomial degree (default 1). When M is positive
+and M^p is at most 1e-6, {it:wooldid} prints a caution before estimation, even under
+{cmd:safety(off)}. This rule of thumb can miss problems confined to particular cells.
+Consider using units that give larger numerical values. For example, multiplying the dose
+by 1,000 makes the ordinary AME and its standard error apply to one thousandth of the
+original unit. Multiply both by 1,000 to express them per original unit. {it:wooldid}
+leaves the units unchanged. {p_end}
+
 {phang}{opt lattice(latticevar OR latticetype latticenum)}: Specifies a lattice variable, a variable
 specifying groups of observations across which the effect of {it:contreat} is
 allowed to vary, even within cohort-periods and within the reference period. If just the name of a
@@ -744,13 +756,30 @@ partial out genuine treatment effects for some group, threatening identification
 {phang}{opt control:s()}: The contents of this option are passed directly into the regression
 specification as controls, without any modification. {p_end}
 
-{phang}{opt fe()}: Specify fixed effects. The contents of this option are passed directly to
-{it:reghdfe} as fixed effects (into its absorb statement) without modification. Variables
-given will be interpreted as categorical variables, though i.X##c.X2 type notation is also
-permitted for passing heterogeneous slope controls and the like.  {p_end}
+{pmore}If {cmd:reghdfe} or {cmd:ppmlhdfe} marks a standalone control such as {cmd:x}
+or {cmd:c.x} as omitted, {it:wooldid} names it and stops with {cmd:r(322)}.
+The control may be redundant, or its level may be large relative to its variation
+within the fixed effects. If the omission is unexpected, consider centering the control
+first. Explicit {cmd:safety(off)} changes this error to a caution and leaves the
+regression's omission in place. The check skips factor levels, interactions, explicit
+omissions, repeated names and variables also used in interactions, {opt fe()},
+{opt woolcontrols()} or {opt contreat()}. {p_end}
+
+{phang}{opt fe()}: Specify categorical fixed effects, interactions of categorical variables,
+or group-specific slopes such as {cmd:i.x#c.x2}. Each interaction may contain at most one
+continuous variable. Use {cmd:i.x#c.(x2 x3)} for two separate slopes. To interact a group
+with the product of two continuous variables, use {cmd:controls(i.x#c.x2#c.x3)} or
+generate the product first. {cmd:fe(i.x##c.x2)} is invalid. To include both group
+intercepts and slopes, specify {cmd:fe(i.x i.x#c.x2)}. {p_end}
+
+{pmore}For numerical stability, consider placing categorical-continuous interactions in
+{opt controls()}. If using {cmd:i.x#c.x2} type fixed effects, estimate stability is improved
+by centering the continuous control variable within the interaction groups first.
+This preserves the model when it already includes the group intercepts. Without those
+intercepts, centering can change the model. {p_end}
 
 {phang}{opt timetrend:s}: Control for cohort-specific time trends in the regression (i.e., for
-i.i##c.t). Importantly, this option is required for heterogeneous time trend controls to work,
+i.i#c.t). Importantly, this option is required for heterogeneous time trend controls to work,
 even when they are specified manually, as it also updates {it:wooldid}'s various estimability
 checks, drops cohorts without sufficient pre-treatment data to estimate a time trend,
 and, in the fixed reference period case, ensures that the two reference periods that must be
@@ -819,7 +848,16 @@ multicollinearity, as may occur if one's fixed effects or continuous treatment c
 partial out one of the main effects. Identification failures of this sort will generally be
 detected,
 though not necessarily when the problem concerns continuous treatments being analyzed with a lattice
-or with polynomial terms.   {p_end}
+or with polynomial terms. A bootstrap, jackknife or randomization fit that fails the
+continuous treatment multicollinearity check is excluded even under {it:safety(off)}.
+This check looks for missing dose terms in cells with sufficient dose variation and for
+retained pooled dose terms that duplicate the requested dose controls. It does not apply
+under {it:untreatedZero} or when {opt fe()} or {opt controls()} names the dose. {p_end}
+
+{pmore}A replication that omits a standalone control fails this separate check by
+default. With explicit {cmd:safety(off)}, the omission alone does not exclude the
+replication. If the omission occurs only in replications, {it:wooldid} names the
+controls omitted in the first affected fit once after the loop. {p_end}
 
 
 {marker output}{...}
@@ -886,7 +924,7 @@ treatment); [type] is cfxpost (post-treatment period), cfxpre (pre-treatment per
 {synopt:{it:e(cmdline)}} The input you fed to {it:wooldid} on the command line.{p_end}
 
 {synopt:{it:randinf()} Results} {it:e(ri_p)}, {it:e(ri_ci)} (the shift intervals), and
-{it:e(ridist_b)} (one row per rerandomization), aligned with {it:e(b)}.{p_end}
+{it:e(ridist_b)} (one row per completed rerandomization), aligned with {it:e(b)}.{p_end}
 
 {synopt:{it:e(estimate_type)}} Whether your treatment effect estimates use a pooled reference period
 or a fixed reference period. {p_end}
@@ -896,7 +934,7 @@ or a fixed reference period. {p_end}
 {it:esrelativeto(-1)}); {it:e(numpre_att)} is the number of pre-treatment coefficients. Likewise
 for ATT_it, AME, and AME_it, and for subgroups (e.g., {it:e(b_es_att_s1)} for subgroup 1).{p_end}
 
-{synopt:{it:bootstrap()} Results} {it:e(bootdist)} (one row per replicate) and the bootstrap
+{synopt:{it:bootstrap()} Results} {it:e(bootdist)} (one row per completed replicate) and the bootstrap
 intervals and p-values in {it:e(boot_ci_*)} and {it:e(boot_p_*)}.{p_end}
 
 {synopt:{it:simultaneousbands} Results} {it:e(esband_att)} (the band's lower and upper endpoints

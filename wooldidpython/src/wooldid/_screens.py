@@ -41,8 +41,8 @@ def if_rule(run) -> np.ndarray:
     value within single-precision rounding of 1 counts as 1 and a value beyond the
     float range is missing.  The rows the rule alone removes (nonzero, not missing,
     not 1) are counted into ``run.ifexcl`` and named in a caution.  Also sets
-    ``run.dropcount``, the rows whose condition equals 1 in double precision (the
-    rows the dropped-observation count starts from).
+    ``run.dropcount``, the rows the dropped-observation count starts from. The
+    historical interface used the unrounded condition for that count.
     """
     n = run.n
     if run.if_values is None:
@@ -50,7 +50,7 @@ def if_rule(run) -> np.ndarray:
         run.dropcount = np.ones(n, dtype=bool)
         return np.ones(n, dtype=bool)
     ifval = np.asarray(run.if_values, dtype=np.float64)
-    held = float_storage(ifval)
+    held = ifval if run.o.current_syntax else float_storage(ifval)
     run.ifexcl = int(np.sum(~np.isnan(held) & (held != 0) & (held != 1)))
     if run.ifexcl > 0:
         run.log.caution(

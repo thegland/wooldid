@@ -152,6 +152,9 @@ _INT_MIN = -2147483648  # Stata's integer option type takes -2^31 through 2^31 -
 # a Stata name: a letter (any script) or an underscore, then letters, digits and
 # underscores, 32 characters at most
 _NAME = re.compile(r"[^\W\d]\w{0,31}")
+# a column name of the same characters but of any length (a DataFrame's columns may be
+# longer than Stata allows); a column named otherwise cannot be written in a variable list
+_LONG_NAME = re.compile(r"[^\W\d]\w*")
 _NUMBER = re.compile(r"[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?")
 _MISSING = re.compile(r"\.[a-z]?")
 
@@ -172,6 +175,10 @@ class ParsedCommand:
     # coarsecohortcontrols() as typed, before its ranges are written out (the Stata
     # command marks out rows on the typed words, read as expressions)
     ccc_typed: str = ""
+    # fe() as typed, before its factor-variable notation is written out
+    fe_typed: str = ""
+    # Save the values obtained while checking the command, before any rows change.
+    if_values: Optional[np.ndarray] = field(default=None, repr=False, compare=False)
 
 
 def split_words(text: str) -> List[str]:
@@ -367,8 +374,11 @@ class _Vars:
         self.pos: Dict[str, int] = {}
         for k, name in enumerate(self.names):
             self.pos.setdefault(name, k)
-        # names Stata could hold; a column named otherwise is never matched by a pattern
-        self.valid = [c for c in self.names if _NAME.fullmatch(c)]
+        # names of Stata's characters, of any length; a column named otherwise (or not by a
+        # string) that a pattern or range would take is refused, not skipped
+        self.valid = [c for c in self.names if _LONG_NAME.fullmatch(c)]
+        self.columns = list(data.columns)
+        self.odd = [c for c in self.columns if not (isinstance(c, str) and _LONG_NAME.fullmatch(c))]
 
     def is_string(self, name: str) -> bool:
         """True for a column that is not numeric (a pandas categorical with text
@@ -389,6 +399,48 @@ class _Vars:
         return string_hint(self.data, name)
 
 
+# the variable options that only read a column by its name (a name Stata could not
+# hold can stand there when it is written whole)
+_CARRIED = ("cluster", "subgroups")
+# the string options whose words are variable names
+_NAMING_STRINGS = ("woolcontrols", "lattice", "coarsecohortcontrols")
+
+
+def _whole_names(value: Any, v: _Vars, carry: bool = False, suffix: str = "", notation: bool = False) -> None:
+    """A keyword's value, or an item of its list, that is exactly the name of a column
+    Stata could not hold names that column: it is refused unless the option reads the
+    column by its name and the name has no blank (which the words of the command would
+    split), so it is never split into other names.  With ``notation`` (an option that
+    cannot carry such a column) a name without a blank or comma is left to the reading of
+    the list, which takes the text as notation first (``i.g``, ``c.x#c.z``, ``x1-x3``) and
+    refuses the column only where that fails."""
+    for item in value if isinstance(value, (list, tuple)) else [value]:
+        if not isinstance(item, str):
+            continue
+        for name in dict.fromkeys((item, item.strip())):
+            if name in v.pos and not _LONG_NAME.fullmatch(name):
+                split = any(ch.isspace() for ch in name)
+                if (carry and not split) or (notation and not split and "," not in name):
+                    break
+                raise _odd_name(name, suffix)
+
+
+def check_whole_name(value: Any, data, carry: bool = False, option: Optional[str] = None) -> None:
+    """:func:`_whole_names` for a variable given by keyword (``y=``, ``i=``, ...), or for
+    the value of the keyword ``option`` (the command's own text is Stata's, where a blank
+    separates names)."""
+    if option is None:
+        _whole_names(value, _Vars(data), carry, notation=not carry)
+    elif OPTION_SPECS[option].kind in ("varname", "varlist", "fvvarlist"):
+        carried = option in _CARRIED
+        _whole_names(value, _Vars(data), carried, f"\n(error in option {option}())", notation=not carried)
+    elif option == "lattice" and isinstance(value, str) and len(value.split()) > 1:
+        # a lattice type and a count, which names no column
+        return
+    elif option in _NAMING_STRINGS:
+        _whole_names(value, _Vars(data), notation=option == "woolcontrols")
+
+
 _TS_OP = re.compile(r"^(?:[lfds]\d*|[lfds]\(.*\))$")
 # a factor-variable operator: c, or Stata's i/b/o/n letters with levels and
 # parenthesized lists (i, ib2, ibn, 2b, 2bn, io2, i(1 2), ib(last), ...)
@@ -404,16 +456,30 @@ def _nothing(suffix: str) -> WooldidError:
     return WooldidError("nothing found where name expected" + suffix, rc=198)
 
 
-def _match(pattern: str, v: _Vars) -> List[str]:
+def _odd_name(name: Any, suffix: str = "") -> WooldidError:
+    """The refusal of a column whose name Stata could not hold, where the command would
+    have to split it or read it as notation."""
+    return WooldidError(
+        f"{name!r} invalid name; rename the column to letters, digits and underscores (not starting with a digit)"
+        + suffix,
+        rc=198,
+    )
+
+
+def _match(pattern: str, v: _Vars, suffix: str = "") -> List[str]:
     """The variables a pattern matches (``*`` any characters, ``?`` exactly one), in
     dataset order."""
     rx = re.compile("".join(".*" if ch == "*" else "." if ch == "?" else re.escape(ch) for ch in pattern))
+    odd = next((c for c in v.odd if rx.fullmatch(str(c))), None)
+    if odd is not None:
+        raise _odd_name(odd, suffix)
     return [c for c in v.valid if rx.fullmatch(c)]
 
 
 def _full_name(name: str, v: _Vars, suffix: str) -> str:
-    """Expand an unambiguous variable abbreviation, keeping exact-name priority."""
-    if not _NAME.fullmatch(name):
+    """Expand an unambiguous variable abbreviation, keeping exact-name priority (a name
+    longer than Stata allows is one when a column starts with it)."""
+    if not _NAME.fullmatch(name) and not (_LONG_NAME.fullmatch(name) and any(c.startswith(name) for c in v.valid)):
         raise _invalid(name, suffix)
     if name in v.pos:
         return name
@@ -435,7 +501,7 @@ def _tilde(spec: str, v: _Vars, suffix: str, shown: str) -> str:
     """Expand Stata's one-variable ``~`` pattern; reject ambiguous matches."""
     if "*" in spec or "?" in spec:
         raise WooldidError(f"{spec}:  may not combine ~ and *-or-? notation" + suffix, rc=198)
-    found = _match(spec.replace("~", "*"), v)
+    found = _match(spec.replace("~", "*"), v, suffix)
     if len(found) > 1:
         raise WooldidError(f"{shown} ambiguous abbreviation" + suffix, rc=111)
     if not found:
@@ -458,9 +524,20 @@ def _endpoint(name: str, v: _Vars, suffix: str) -> str:
 def _spec(spec: str, v: _Vars, suffix: str, shown: Optional[str] = None) -> List[str]:
     """The variables of one specification: a name, a pattern with ``*`` or ``?``, or
     a range ``a-b`` (the variables from a through b in dataset order).  A column of
-    the data named exactly as written is that column."""
+    the data named exactly as written is that column; one whose name Stata could not hold
+    is read as the text's notation first, and refused where that fails."""
     if spec in v.pos:
-        return [spec]
+        if _LONG_NAME.fullmatch(spec):
+            return [spec]
+        try:
+            return _spec_text(spec, v, suffix, shown)
+        except WooldidError:
+            raise _odd_name(spec, suffix) from None
+    return _spec_text(spec, v, suffix, shown)
+
+
+def _spec_text(spec: str, v: _Vars, suffix: str, shown: Optional[str] = None) -> List[str]:
+    """:func:`_spec` for text read as Stata reads it."""
     if "-" in spec:
         left, _, right = spec.partition("-")
         if not left or "*" in left or "?" in left:
@@ -475,14 +552,18 @@ def _spec(spec: str, v: _Vars, suffix: str, shown: Optional[str] = None) -> List
         b = _endpoint(right, v, suffix)
         if v.pos[b] < v.pos[a]:
             raise WooldidError("variables out of order" + suffix, rc=111)
-        return [c for c in v.names[v.pos[a] : v.pos[b] + 1] if _NAME.fullmatch(c)]
+        span = v.columns[v.columns.index(a) : v.columns.index(b) + 1]
+        odd = next((c for c in span if c in v.odd), None)
+        if odd is not None:
+            raise _odd_name(odd, suffix)
+        return span
     if "~" in spec:
         return [_tilde(spec, v, suffix, shown or spec)]
     if "*" in spec or "?" in spec:
         bad = re.search(r"[^\w*?]", spec)
         if bad:
             raise _invalid(bad.group(0), suffix)
-        found = _match(spec, v)
+        found = _match(spec, v, suffix)
         if not found:
             raise WooldidError(f"variable {spec} not found" + suffix, rc=111)
         return found
@@ -513,17 +594,57 @@ def _items(text: str) -> List[str]:
     return out
 
 
-def _plain_list(text: str, v: _Vars, suffix: str) -> List[str]:
-    """A variable list without operators, wildcards and ranges expanded; a name
-    given twice is kept twice, as Stata keeps it."""
+def _fe_items(text: str) -> List[str]:
+    """Keep the same typed terms for expansion and the subsequent fe() check.
+
+    Stata binds operators across spaces. A quoted list or a parenthesized list
+    standing alone contains separate terms, but a factor group or c.(x z) must
+    stay together until its interaction is expanded.
+    """
+    text = " ".join(_strip_quotes(word) for word in split_words(text))
+    text = re.sub(r"\s*([#-])\s*", r"\1", text)
+    text = re.sub(r"\.\s+", ".", text)
+    # A closing group can abut another term, as in c.(x z)h. Keep level
+    # operators such as i(1 2)bn.g attached to the rest of their prefix.
+    text = re.sub(r"\)(?=[^\s#.)])", ") ", text)
+    text = re.sub(r"(\w\([^()]*\)) ", r"\1", text)
     out: List[str] = []
     for item in _items(text):
-        if item.startswith("."):
-            raise _invalid(item, suffix)
-        if "." in item or "#" in item:
-            raise WooldidError("factor-variable and time-series operators not allowed" + suffix, rc=101)
-        out += _spec(item, v, suffix)
+        if item.startswith("(") and item.endswith(")") and item[1:-1].strip() and not _split_hash(item)[1]:
+            out.extend(_fe_items(item[1:-1]))
+        else:
+            out.append(item)
     return out
+
+
+def _plain_list(text: str, v: _Vars, suffix: str, carry: bool = False) -> List[str]:
+    """A variable list without operators, wildcards and ranges expanded; a name
+    given twice is kept twice, as Stata keeps it.  A column named exactly as written
+    whose name Stata could not hold is that column with ``carry`` (the option only reads
+    the column by its name) and refused otherwise."""
+    out: List[str] = []
+    for item in _items(text):
+        if item in v.pos and not _LONG_NAME.fullmatch(item):
+            if carry:
+                out.append(item)
+                continue
+            # read as notation first (a range), refused where that fails
+            try:
+                out += _plain_item(item, v, suffix)
+            except WooldidError:
+                raise _odd_name(item, suffix) from None
+            continue
+        out += _plain_item(item, v, suffix)
+    return out
+
+
+def _plain_item(item: str, v: _Vars, suffix: str) -> List[str]:
+    """The variables of one word of a variable list without operators."""
+    if item.startswith("."):
+        raise _invalid(item, suffix)
+    if "." in item or "#" in item:
+        raise WooldidError("factor-variable and time-series operators not allowed" + suffix, rc=101)
+    return _spec(item, v, suffix)
 
 
 def _split_hash(item: str) -> Tuple[List[str], List[str]]:
@@ -580,6 +701,11 @@ def _factor(piece: str, first_of_several: bool, several: bool, v: _Vars, suffix:
         if not body.endswith(")"):
             raise _invalid(piece, suffix)
         inner = body[1:-1]
+        if not inner.strip() and v.odd:
+            raise _odd_name(v.odd[0], suffix)
+        if not op and several and "." in inner:
+            # (i.g i.h)#c.x supplies one interaction per factor in the group.
+            return [f for part in _items(inner) for f in _factor(part, False, True, v, suffix)]
         names = _plain_list(inner, v, suffix) if inner.strip() else list(v.valid)
     else:
         if first_of_several and "-" in body:
@@ -703,7 +829,7 @@ def _merge_levels(first: _Term, second: _Term) -> _Term:
     return _Term(key, first.ukey, f"i{spec}.{name}", False, True, first.bases or second.bases)
 
 
-def _fv_list(text: str, v: _Vars, suffix: str) -> str:
+def _fv_list(text: str, v: _Vars, suffix: str, *, fe: bool = False) -> str:
     """A factor-variable list as Stata's ``syntax`` returns it: wildcards and ranges
     expanded, ``##`` written out, and terms that name the same variables merged.
 
@@ -716,8 +842,15 @@ def _fv_list(text: str, v: _Vars, suffix: str) -> str:
     refused, as Stata refuses them."""
     out: List[_Term] = []
     base_of: Dict[str, str] = {}
-    for item in _items(text):
-        for term in _fv_terms(item, v, suffix):
+    for item in (_fe_items(text) if fe else _items(text)):
+        try:
+            terms = _fv_terms(item, v, suffix)
+        except WooldidError:
+            # text that is not notation but names a column Stata could not hold
+            if item in v.pos and not _LONG_NAME.fullmatch(item):
+                raise _odd_name(item, suffix) from None
+            raise
+        for term in terms:
             for name, base in term.bases:
                 if base_of.setdefault(name, base) != base:
                     raise WooldidError(f"{name}: factor variable base category conflict" + suffix, rc=198)
@@ -753,6 +886,34 @@ def _fv_list(text: str, v: _Vars, suffix: str) -> str:
     return " ".join(term.text for term in out)
 
 
+def fe_refusal(typed: str, data) -> int:
+    """Which refusal a typed ``fe()`` list draws: 0 for none, 1 for a term written
+    with ``##`` that enters a continuous variable on its own, 2 for any other term
+    that does, 3 for a product of continuous variables within a group.
+
+    ``fe()`` takes groupings (a variable alone, an interaction of factors) and slopes
+    written ``i.g#c.z``.  Once the notation is written out a continuous variable left
+    standing alone has lost its ``c.`` (``i.g##c.z`` is ``i.g z i.g#c.z``, ``c.z`` is
+    ``z``) and would be absorbed as a grouping, one fixed effect per distinct value.
+    So the list is read as typed, as the Stata command reads it: each typed term that
+    carries an operator or an interaction is written out on its own, and it is refused
+    when that gives a variable standing alone or an interaction with no factor in it.
+    Each expanded interaction may have at most one continuous factor.
+    A variable typed alone without an operator is a grouping and is not looked at, so
+    the list ``i.g z i.g#c.z`` typed out is accepted.
+    """
+    v = _Vars(data)
+    for item in _fe_items(typed):
+        if "." not in item and "#" not in item:
+            continue
+        terms = _fv_terms(item, v, "")
+        if any(not term.key[0] for term in terms):
+            return 1 if "##" in item else 2
+        if any(len(term.key[1]) > 1 for term in terms):
+            return 3
+    return 0
+
+
 def _expand_option(spec: OptionSpec, value: str, v: _Vars) -> str:
     """A variable option's value with its variable list expanded and checked as
     Stata's ``syntax`` checks it, with Stata's messages."""
@@ -761,8 +922,8 @@ def _expand_option(spec: OptionSpec, value: str, v: _Vars) -> str:
         raise WooldidError(f"{spec.name}() does not contain a valid {what}", rc=198)
     suffix = f"\n(error in option {spec.name}())"
     if spec.kind == "fvvarlist":
-        return _fv_list(value, v, suffix)
-    names = _plain_list(value, v, suffix)
+        return _fv_list(value, v, suffix, fe=spec.name == "fe")
+    names = _plain_list(value, v, suffix, carry=spec.name in _CARRIED)
     if spec.kind == "varname" and len(names) > 1:
         raise WooldidError(f"{spec.name}():  too many variables specified", rc=103)
     if spec.numeric:
@@ -776,16 +937,23 @@ def _expand_option(spec: OptionSpec, value: str, v: _Vars) -> str:
     return " ".join(names)
 
 
-def _expand_main(words: Sequence[str], v: _Vars) -> List[str]:
+def _expand_main(words: Sequence[str], v: _Vars, carry: Sequence[int] = ()) -> List[str]:
     """``varlist(numeric)``: the variable list expanded, without operators, of
-    numeric variables."""
+    numeric variables.  A column named exactly as written whose name Stata could not
+    hold is that column at the positions in ``carry`` (the outcome and the onset, which
+    are only read by their names) and refused elsewhere."""
     out: List[str] = []
     for item in _items(" ".join(words)):
-        if item.startswith("."):
-            raise _invalid(item, "")
-        if "." in item or "#" in item:
-            raise WooldidError("factor-variable and time-series operators not allowed", rc=101)
-        out += _spec(item, v, "")
+        if item in v.pos and not _LONG_NAME.fullmatch(item):
+            if len(out) in carry:
+                out.append(item)
+                continue
+            try:
+                out += _plain_item(item, v, "")
+            except WooldidError:
+                raise _odd_name(item) from None
+            continue
+        out += _plain_item(item, v, "")
     for name in out:
         if v.is_string(name):
             raise WooldidError(
@@ -815,10 +983,12 @@ def _ccc_ranges(text: str, v: _Vars) -> str:
     return " ".join(out)
 
 
-def expand_varlist(words: Sequence[str], data, *, allow_abbreviations: Optional[bool] = None) -> List[str]:
+def expand_varlist(
+    words: Sequence[str], data, *, allow_abbreviations: Optional[bool] = None, carry: Sequence[int] = ()
+) -> List[str]:
     """A variable list (names, wildcards ``*`` and ``?``, ranges ``a-b``) expanded
     against the data's columns, with Stata's refusals; numeric variables only."""
-    return _expand_main(words, _Vars(data, allow_abbreviations=allow_abbreviations))
+    return _expand_main(words, _Vars(data, allow_abbreviations=allow_abbreviations), carry)
 
 
 def check_variables(data, varlist: Sequence[str], opts: Dict[str, Any]) -> List[str]:
@@ -827,7 +997,7 @@ def check_variables(data, varlist: Sequence[str], opts: Dict[str, Any]) -> List[
     table).  The expanded values replace the given ones in ``opts``; the expanded
     variable list is returned."""
     v = _Vars(data)
-    out = _expand_main(varlist, v)
+    out = _expand_main(varlist, v, carry=(0, 3))
     for name, spec in OPTION_SPECS.items():
         value = opts.get(name)
         if not value:
@@ -839,15 +1009,15 @@ def check_variables(data, varlist: Sequence[str], opts: Dict[str, Any]) -> List[
     return out
 
 
-def check_expression(text: str, data, condition: bool = False) -> None:
-    """Evaluate an ``if`` or weight expression once, so that an unknown name or a
+def check_expression(text: str, data, condition: bool = False) -> np.ndarray:
+    """Check an ``if`` or weight expression and return its values. An unknown name or a
     string where a number belongs is refused where Stata's ``syntax`` refuses it.
     For an ``if`` condition (``condition``), a numeric column it names that holds an
     infinite value is refused too: Stata could not have stored it."""
-    from ._expr import dates_error, evaluate, infinite_error, is_dates, numeric_column, string_hint
+    from ._expr import dates_error, evaluate, infinite_error, is_dates, names_column, numeric_column, string_hint
 
     text = text.strip()
-    if text in data.columns:
+    if names_column(text, data):
         col = data[text]
         if is_dates(col):
             raise dates_error(text)
@@ -856,8 +1026,65 @@ def check_expression(text: str, data, condition: bool = False) -> None:
         values = numeric_column(data, text)
         if condition and np.isinf(values).any():
             raise infinite_error(text)
-        return
-    evaluate(text, data, refuse_infinite=condition)
+        return values
+    try:
+        return evaluate(text, data, refuse_infinite=condition)
+    except WooldidError as err:
+        # a weight the regression commands cannot read as a variable list: Stata's text
+        message = None if condition or err.rc != 198 else _weight_text(text)
+        if message is None:
+            raise
+        raise WooldidError(message, rc=198) from None
+
+
+# a word that starts with a digit but is not a number (2w, 1x2), a name followed by a
+# wildcard character (w?2, w~, and w* where no operand follows the *), a name and an
+# operator that ends the text (w+, w *), a name and a dot (w.x), and a word that follows a
+# complete one outside parentheses (w 1)
+_UNSIGNED = r"\d+\.?\d*(?:[eE][+-]?\d+)?"
+_DIGIT_WORD = re.compile(r"(?<![\w.])" + _UNSIGNED + r"\w*")
+_WILD_WORD = re.compile(r"(?<![\w.])[^\W\d]\w*(?:[?~]|\*(?![\w(.]))[\w?~]*")
+_LAST_OPERATOR = re.compile(r"([^\W\d]\w*)\s*([-+*/^])\s*$")
+_NAME_DOT = re.compile(r"\s*\(?\s*([^\W\d]\w*)\.")
+
+
+def _second_word(text: str) -> Optional[str]:
+    """The first word of a weight with a second word or a comma outside parentheses (where
+    Stata stops: ``invalid syntax``), else None."""
+    depth = 0
+    for k, ch in enumerate(text):
+        if ch in "([":
+            depth += 1
+        elif ch in ")]":
+            depth -= 1
+        elif depth == 0 and (ch == "," or (ch.isspace() and k and re.match(r"[\w.)\]]", text[k - 1])
+                                           and re.match(r"\s*[\w.(]", text[k:]))):
+            return text.split(None, 1)[0] if ch.isspace() else text[:k]
+    return None
+
+
+def _weight_text(text: str) -> Optional[str]:
+    """Stata's message for a weight expression it cannot read, where the expression
+    evaluator here would name another problem (None where no rule applies)."""
+    first = _second_word(text)
+    if first is not None:
+        bad = _DIGIT_WORD.match(first)
+        if bad and not re.fullmatch(_UNSIGNED, bad.group(0)):
+            return f"{bad.group(0)} invalid name"
+        return "invalid syntax"
+    for m in _DIGIT_WORD.finditer(text):
+        if not re.fullmatch(_UNSIGNED, m.group(0)):
+            return f"{m.group(0)} invalid name"
+    m = _WILD_WORD.search(text)
+    if m:
+        return f"{m.group(0)} invalid name"
+    m = _LAST_OPERATOR.search(text)
+    if m:
+        return f"{m.group(1)}{m.group(2)} invalid name"
+    m = _NAME_DOT.match(text)
+    if m:
+        return f"{m.group(1)}:  operator invalid"
+    return None
 
 
 # ------------------------------------------------------------------ the command line
@@ -980,8 +1207,10 @@ def _weight(text: str) -> Tuple[Optional[str], Optional[str], List[str]]:
     if word in ("w", "weight") or ("weight".startswith(word) and len(word) >= 2):
         wtype = "aweight"
         notes.append("(analytic weights assumed)")
-    elif word == "frequency":
+    elif word == "frequency" or (len(word) >= 4 and "frequency".startswith(word)):
         wtype = "fweight"
+    elif len(word) >= 4 and "cellsize".startswith(word):
+        wtype = "aweight"  # Stata's synonym for aweight, abbreviated to cell at most
     else:
         for full in _WEIGHT_WORDS:
             if len(word) >= 2 and full.startswith(word):
@@ -1075,7 +1304,7 @@ def parse_command(command: str, data=None, *, current: bool = False) -> ParsedCo
     varlist, quals = _qualifiers(left)
     v = _Vars(data) if data is not None else None
     if v is not None:
-        varlist = _expand_main(varlist, v)
+        varlist = _expand_main(varlist, v, carry=(0, 3))
 
     out = ParsedCommand(varlist=varlist, text=stripped)
     n_weights = sum(1 for kind, _ in quals if kind == "weight")
@@ -1097,9 +1326,17 @@ def parse_command(command: str, data=None, *, current: bool = False) -> ParsedCo
                 raise WooldidError("invalid syntax", rc=198)
             out.if_exp = body.strip()
             if data is not None:
-                check_expression(out.if_exp, data, condition=True)
+                values = check_expression(out.if_exp, data, condition=True)
+                if current:
+                    out.if_values = values
 
     tokens = _option_tokens(right)
+    for typed, raw in tokens:
+        spec = _current_spec(typed) if current else (
+            resolve_option_name(typed) if re.fullmatch(r"[a-z_][a-z0-9_]*", typed) else None)
+        if spec is not None and spec.name == "fe" and raw is not None:
+            out.fe_typed = raw
+            break
     if current:
         out.options = _read_current_options(tokens, v)
         return out

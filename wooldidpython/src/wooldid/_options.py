@@ -119,10 +119,21 @@ class ValidationData:
         self.t = t
 
     def column(self, text: str) -> np.ndarray:
+        """A variable the command names (the outcome, the onset, a clustering variable):
+        the column of exactly that name, whatever the name."""
         from ._expr import evaluate, numeric_column
 
         text = text.strip()
         if text in self.data.columns:
+            return numeric_column(self.data, text)
+        return evaluate(text, self.data)
+
+    def expression(self, text: str) -> np.ndarray:
+        """Text standing where an expression may stand (the condition, the weight)."""
+        from ._expr import evaluate, names_column, numeric_column
+
+        text = text.strip()
+        if names_column(text, self.data):
             return numeric_column(self.data, text)
         return evaluate(text, self.data)
 
@@ -131,15 +142,20 @@ class ValidationData:
         if self.if_values is not None:
             return np.asarray(self.if_values, dtype=np.float64) == 1
         if self.if_exp:
-            return self.column(self.if_exp) == 1
+            return self.expression(self.if_exp) == 1
         return np.ones(len(self.data), dtype=bool)
 
     def holds(self, bad: Callable[[], np.ndarray]) -> bool:
         """True when ``bad()`` (a row mask of violations) is false on every named row;
-        False also when either expression cannot be evaluated."""
+        False also when either expression cannot be evaluated (a column that cannot be
+        read as numbers is refused)."""
+        from ._expr import UnusableColumn
+
         try:
             with np.errstate(invalid="ignore"):
                 return not bool(np.any(self.rows() & bad()))
+        except UnusableColumn:
+            raise
         except (WooldidError, ValueError, TypeError, KeyError):
             return False
 
@@ -452,8 +468,32 @@ def _woolcontrols(o: SimpleNamespace, data: Optional[ValidationData]) -> None:
     o.woolcontrols = " ".join(dict.fromkeys(variables))
     if suboption:
         o.woolcabs = suboption
-    if o.contreat and o.contreat in variables:
-        _refuse(f"Error: the continuous treatment variable {o.contreat} cannot also be specified in woolcontrols().")
+
+
+def _fe_notation(typed: Optional[str], data: Optional[ValidationData], repmode: bool) -> None:
+    """Refuse continuous main effects and products in ``fe()``
+    (:func:`wooldid._syntax.fe_refusal`).  A replication is handed the list the
+    observed run has passed and is not read again."""
+    if not typed or data is None or repmode:
+        return
+    from ._syntax import fe_refusal
+
+    verdict = fe_refusal(typed, data.data)
+    if verdict == 1:
+        _refuse(
+            "Error: 'i.x##c.x2' notation not accepted for categorical-continuous interactions in fe(); "
+            "please specify such interactions only using 'i.x#c.x2' type notation."
+        )
+    if verdict == 2:
+        _refuse(
+            "Error: continuous variables ('c.x') not accepted in fe() unless interacted with a categorical "
+            "variable using 'i.x#c.x2' type notation; please place continuous controls in controls()."
+        )
+    if verdict == 3:
+        _refuse(
+            "Error: an interaction in fe() may include only one continuous variable. For a product such as "
+            "i.g#c.x#c.z, use controls() or generate the product x*z and interact it with i.g in fe()."
+        )
 
 
 def _companion_screens(o: SimpleNamespace) -> None:
@@ -512,6 +552,7 @@ def finalize_options(
     data_screens: Optional[Callable[[SimpleNamespace], None]] = None,
     data: Optional[ValidationData] = None,
     nvars: Optional[int] = None,
+    fe_typed: Optional[str] = None,
 ) -> SimpleNamespace:
     """Apply the parse-time rules and return the options as a namespace.
 
@@ -540,11 +581,12 @@ def finalize_options(
     the order; ``data_screens`` is an older form of the same for the outcome and
     weight screens only.  ``nvars``, when given, is the number of variables in the
     command's variable list, refused unless it is four right after the file options
-    are read, where the Stata command refuses it.
+    are read, where the Stata command refuses it.  ``fe_typed`` is ``fe()`` as typed,
+    which the notation rule of ``fe()`` reads (with ``data``; not in a replication).
     """
     messages: List[str] = []
     try:
-        return _finalize(opts, weight_type, repmode, data_screens, data, messages, nvars)
+        return _finalize(opts, weight_type, repmode, data_screens, data, messages, nvars, fe_typed)
     except WooldidError as err:
         err.messages = messages + list(err.messages)
         raise
@@ -558,6 +600,7 @@ def _finalize(
     data: Optional[ValidationData],
     messages: List[str],
     nvars: Optional[int] = None,
+    fe_typed: Optional[str] = None,
 ) -> SimpleNamespace:
     """The body of :func:`finalize_options`; the cautions go to ``messages``."""
     o = SimpleNamespace(**opts)
@@ -614,6 +657,9 @@ def _finalize(
     if o.anticipation < 0:
         _refuse("Error: anticipation() may not be a negative integer.")
     _woolcontrols(o, data)
+    _fe_notation(fe_typed, data, repmode)
+    if o.contreat and o.woolcontrols and o.contreat in o.woolcontrols.split():
+        _refuse(f"Error: the continuous treatment variable {o.contreat} cannot also be specified in woolcontrols().")
     for case in o.coarsecohortcontrols.split():
         if "c." not in case and "i." not in case:
             _refuse(
@@ -755,7 +801,7 @@ def _finalize(
 
     if data is not None and data.w_exp is not None and o.safetyinput != "off" and not repmode:
         wexp = data.w_exp
-        if not data.holds(lambda: data.column(wexp) < 0):
+        if not data.holds(lambda: data.expression(wexp) < 0):
             _refuse("Error: weights must not be negative.", rc=411)
 
     if o.makecfxplots and not o.contreat:

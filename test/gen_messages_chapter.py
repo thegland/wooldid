@@ -198,8 +198,11 @@ for i,l in enumerate(ado):
     elif re.search(r'\bc_local (wdb_save_l1|wdp_save_l[123])\s+"Caution:', l):
         caut.append((prog[i], full_cond(i, CAUT_FB), body(l)))
     elif re.search(r'\bdi(s|splay)?\s+as\s+err(or)?\b', l):
-        m=re.search(r'"([^"]*)"', l); b=unsmcl(m.group(1)) if m else l.strip()
+        # the string displayed, not a quoted piece of an inline if in front of it
+        m=re.search(r'\bdi(?:s|splay)?\s+as\s+err(?:or)?\s+"([^"]*)"', l) or re.search(r'"([^"]*)"', l)
+        b=unsmcl(m.group(1)) if m else l.strip()
         if b.startswith("Note") or b.startswith("Caution"): continue
+        if b.strip() in ("", "x"): continue          # a blank line, or the mark of a failed replication
         errs.append((prog[i], full_cond(i, ERR_FB), b))
 def esc(s): return s.replace("|","\\|").replace("\n"," ")
 out=["## 14. Messages: every caution, note and error, with its trigger","",

@@ -21,8 +21,8 @@
 # behaviour on designs the help warns against); it runs in `all`.
 #
 # Measured on a 10-core machine (pool 8, one processor per job): sync + oracle
-# 1.5 min; newfeat 6.5 min; battery 8.5 min; standard 9 min; cert 19 min (50 scripts; the longest are test_randinf3 16 min and test_refmargin
-# 11.5 min). See README.md.
+# 1.5 min, newfeat 6.5 min, battery 8.5 min, standard 9 min and cert about 19 min.
+# The cert component picks up every test/test_*.do script. See README.md.
 #
 # EXIT STATUS: nonzero if ANY component failed. The cumulative record is out/SUITE_REPORT.md.
 set -u

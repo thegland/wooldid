@@ -42,7 +42,7 @@ names the batch log after the last token of the command line.
 | `sync` | `check_validate_sync.py`: the worker's and `wooldid_validate`'s syntax lines are byte-identical. `gen_messages_chapter.py --check`: chapter 14 of the guide is what the program's messages generate. No Stata | seconds |
 | `oracle` | `test/oracle/*.do`: wooldid against hand-built `regress`/`reghdfe`/`ppmlhdfe` + `margins`/`lincom` references on the recommended design (`ORACLE_*_ALL_PASS` sentinels) | 1.5 min |
 | `newfeat` | `suite/newfeat/*.do`: randomization inference re-implemented outside wooldid (exact, sampled, unequal counts, t statistics, probabilities), `ritest`, HonestDiD and its grid, the `pretrends` package, `jwdid`, `csdid`, `did_imputation`, `xtevent`, Stata's `bootstrap` prefix, a reghdfe common-onset oracle (event-study vector and covariance at machine precision), the fast-mode parity grid, feature identities | 6.5 min |
-| `battery` | the bit-exact regression against `test/baseline` (`--rtol 0`; the 76 configurations of `test/runbattery.do` in one Stata session) | 8.5 min |
+| `battery` | the bit-exact regression against `test/baseline` (`--rtol 0`; the 84 configurations of `test/runbattery.do` in one Stata session) | 8.5 min |
 | `cert` | `test/test_*.do` and `check_validate_sync.py`. A script passes when its fresh log has a column-1 `*_ALL_PASS` line and no `*_FAILS=` line | 19 min pooled (the longest are `test_randinf3`, 16 min, and `test_refmargin`, 11.5 min) |
 | `data` | rebuilds the datasets of `mkdata_suite.do` and `mkdata_admin.do` in `suite/data/` when one is absent; stops with a message if one of the eleven frozen wdbt fixtures is missing (below) | 3 min, skipped when present |
 

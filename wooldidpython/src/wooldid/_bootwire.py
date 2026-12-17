@@ -2031,4 +2031,5 @@ def wire(run, accumulators: Any) -> None:
         # The count was an implementation diagnostic of that removed path.
         e.drop("boot_sesmall")
         for table in e.matrices.values():
-            table.rename(columns={"t_wald": "t", "z_wald": "z"}, inplace=True)
+            # in place, on the stored frame (pandas deprecates rename's inplace keyword)
+            table.columns = [{"t_wald": "t", "z_wald": "z"}.get(c, c) for c in table.columns]

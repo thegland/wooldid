@@ -591,7 +591,7 @@ def control(run) -> None:
 
         screens = ValidationData(
             run.data, run.names["y"], run.names["ttre"], if_exp=run.if_exp,
-            if_values=None if run.if_values is None or run.if_exp else run.if_values, w_exp=run.weight_exp,
+            if_values=run.if_values if o.current_syntax or not run.if_exp else None, w_exp=run.weight_exp,
         )
         msgs = getattr(o, "parse_messages", None)
         validate(o, data=screens, messages=msgs, weight_type=run.weight_type)

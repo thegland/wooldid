@@ -373,6 +373,11 @@ def _event_study(run, state: _State, kind: _Kind, horizitem: str, name: str, key
     whose margin is not estimable (each dropped one is named in a caution)."""
     mask = run.m_window & run.sg_masks[name]
     levels, C = run.margin_over(kind.D, run.wts[horizitem], mask, run._t)
+    if not levels.size:
+        # margins refuses a subgroup with no observation in the window
+        from ._screens import require_subpop
+
+        require_subpop(run, mask)
     keep = [k for k in range(levels.size) if not _not_estimable(run, C[k])]
     dropped = [k for k in range(levels.size) if k not in keep]
     if kind.kind == "att":

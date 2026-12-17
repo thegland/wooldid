@@ -39,6 +39,13 @@ terms out with an iterative solver and this module does it exactly:
   differently and keep different rows (an emulation of the command's solver
   indicates that its rounds after the first then turn on the last bit of the
   arithmetic, so there is no path to follow).
+
+A third difference is in the rules of that search: the second of its two
+stopping rules can declare rows separated that are not, and here such rows
+are checked first; where the check sends the search on and it does not settle,
+a linear program decides instead, on problems small enough for it and where its
+solution passes a check of its own (see :func:`_separated_by_relu` and
+:func:`_separated_by_lp`).
 """
 
 from __future__ import annotations
@@ -73,6 +80,16 @@ _ZERO_TOL = 1e-12
 # largest number of iterations (the default of ppmlhdfe's maxiterations())
 _MAXITER = 10000
 _EPS = float(np.finfo(np.float64).eps)
+# the linear program that decides separation when the ReLU search gives up after
+# its second rule has fired runs on problems with at most this many nonzero entries
+# in the regressors and the absorbed design; the solver's time grows fast with size
+# (on badly scaled designs up to about 8 s just under the bound, 13 s to 94 s at
+# 38,000 to 115,000 entries), and resampled fits repeat it
+_LP_NONZEROS = 20_000
+# a column of the program's design with a nonzero entry below this share of its largest
+# takes no part in the program: the solver sets aside the smallest entries and meets the
+# others only to its tolerance, and the check of its solution allows a millionth
+_LP_ENTRY = 1e-6
 
 
 # --------------------------------------------------------------------------- small helpers
@@ -334,6 +351,97 @@ def _separated_by_regressors(
     return separated
 
 
+def _separated_by_lp(
+    ys: np.ndarray,
+    xs: np.ndarray,
+    terms: Sequence[AbsorbTerm],
+    rows: np.ndarray,
+) -> Optional[np.ndarray]:
+    """Rows of ``rows`` (zero-outcome rows) that are separated, by linear programming.
+
+    A zero-outcome row is separated when some combination ``z`` of the regressors
+    and the absorbed design is zero on every positive-outcome row, nowhere negative
+    on the zero-outcome rows and positive on it.  The largest sum of ``z`` over the
+    rows still in question, with ``z`` at most 1 on each, is at least 1 while one of
+    them is separated and 0 otherwise; the rows a solution makes clearly positive
+    are taken, and the program is solved again for the rest.
+
+    The solver works to tolerances: it sets aside entries below about 1e-9 of a
+    column's largest and meets the others to about 1e-7, so a combination it returns
+    can be ruled out by an entry it did not look at.  Two guards.  A column with a
+    nonzero entry below ``_LP_ENTRY`` of its largest takes no part (its coefficient
+    is fixed at 0); without it the program can only find fewer rows.  And a solution
+    is used only if, recomputed here, it is zero on the positive rows and nowhere
+    negative: to a millionth of the smallest value it gives a row it takes, and, row
+    by row, to 1e-9 of the sum of the absolute terms that make up the row's value
+    (plus round-off).  Neither is a proof: on a design with entries near those
+    tolerances the program can still take a row that is not separated, and its
+    answer can depend on the version of the solver.  None (every row is kept) when
+    nothing is found, when the problem has more than ``_LP_NONZEROS`` nonzero
+    entries, or when the solver or that check fails.
+    """
+    from scipy.optimize import linprog
+
+    n = ys.shape[0]
+    boundary = ys == 0
+    size = int(np.count_nonzero(xs)) + n * sum(t.n_coefs for t in terms)
+    if size > _LP_NONZEROS:
+        return None
+    index = np.arange(n)
+    blocks = [sp.csr_matrix(xs)] if xs.shape[1] else []
+    for t in terms:
+        cols = ([np.ones(n)] if t.intercept else []) + [t.slopes[:, s] for s in range(t.n_slopes)]
+        blocks += [sp.csr_matrix((c, (index, t.codes)), shape=(n, t.n_levels)) for c in cols]
+    if not blocks:
+        return None
+    design = sp.hstack(blocks, format="csc")
+    scale = np.asarray(abs(design).max(axis=0).todense()).reshape(-1)
+    live = scale > 0
+    if not live.any():
+        return None
+    design = (design[:, live] @ sp.diags(1.0 / scale[live])).tocsr()
+    small = abs(design).tocsc()
+    small.data = ((small.data > 0) & (small.data < _LP_ENTRY)).astype(np.float64)
+    bounds = [(0.0, 0.0) if s else (None, None) for s in np.asarray(small.sum(axis=0)).reshape(-1) > 0]
+    pos, zero = design[~boundary], design[boundary]
+    has_pos = pos.shape[0] > 0
+    todo = np.asarray(rows, dtype=bool)[boundary]
+    found = np.zeros_like(todo)
+    while todo.any():
+        res = linprog(
+            -np.asarray(zero[todo].sum(axis=0)).reshape(-1),
+            A_ub=sp.vstack([-zero, zero[todo]], format="csr"),
+            b_ub=np.concatenate([np.zeros(zero.shape[0]), np.ones(int(todo.sum()))]),
+            A_eq=pos if has_pos else None,
+            b_eq=np.zeros(pos.shape[0]) if has_pos else None,
+            bounds=bounds,
+            method="highs",
+        )
+        if res.status != 0:
+            return None
+        if -res.fun < 1e-3:
+            break
+        z = zero @ res.x
+        new = todo & (z >= max(1e-5, 1e-3 * z[todo].max()))
+        size = np.abs(res.x)
+        floor = 64.0 * _EPS * float(size.max())
+        off = np.abs(pos @ res.x) if has_pos else np.zeros(0)
+        if has_pos and (off > 1e-9 * (abs(pos) @ size) + floor).any():
+            return None
+        if (-z > 1e-9 * (abs(zero) @ size) + floor).any():
+            return None
+        err = max(float(off.max()) if has_pos else 0.0, -float(z.min()))
+        if not new.any() or err > 1e-6 * float(z[new].min()):
+            return None
+        found |= new
+        todo &= ~new
+    if not found.any():
+        return None
+    separated = np.zeros(n, dtype=bool)
+    separated[np.nonzero(boundary)[0][found]] = True
+    return separated
+
+
 def _separated_by_relu(
     ys: np.ndarray,
     xs: np.ndarray,
@@ -351,7 +459,9 @@ def _separated_by_relu(
 
     Each round's least squares is solved exactly (the command's solver is not:
     see the module notes); the stopping rules and their tolerances are the
-    command's.
+    command's, except that rows the second rule would declare separated are
+    first checked (see the comment there), and that a search which reaches the
+    cap after that rule has fired leaves the decision to :func:`_separated_by_lp`.
     """
     boundary = ys == 0
     n_boundary = int(boundary.sum())
@@ -377,18 +487,28 @@ def _separated_by_relu(
         if sv.size and sv[0] > 0:
             basis = u_svd[:, sv > 1e-13 * sv[0]]
 
-    u = boundary.astype(np.float64)
-    xbd = np.zeros_like(u)
-    n_sep = 0
-    for it in range(1, maxiter + 1):
-        epsilon = max(float(u @ u) / big * ratio**2, 1e-8)
-        delta = epsilon + tol
-        resid = absorber.residualize(u)
+    def residual(v: np.ndarray) -> np.ndarray:
+        r = absorber.residualize(v)
         if not absorber.converged:
             raise WooldidError("convergence not achieved while partialling out the absorbed terms", rc=430)
         if basis is not None and basis.shape[1]:
-            rw = resid * root
-            resid = (rw - basis @ (basis.T @ rw)) / root
+            rw = r * root
+            r = (rw - basis @ (basis.T @ rw)) / root
+        return r
+
+    u = boundary.astype(np.float64)
+    xbd = np.zeros_like(u)
+    held = np.zeros_like(boundary)
+    n_sep = 0
+    # the command stops where the second rule first fires, so every round after
+    # a rejected check is the port's own: if the cap is reached then, the search
+    # ends undecided
+    fired = False
+    undecided = False
+    for it in range(1, maxiter + 1):
+        epsilon = max(float(u @ u) / big * ratio**2, 1e-8)
+        delta = epsilon + tol
+        resid = residual(u)
         xbd = u - resid
         xbd[~boundary] = 0.0
         near = boundary & (xbd >= -0.1 * delta) & (xbd <= delta)
@@ -398,16 +518,45 @@ def _separated_by_relu(
             break
         resid = np.where(np.abs(resid) <= 1e-8, 0.0, resid)
         if resid[boundary].min() >= 0:
-            xbd[boundary & (resid > delta)] = 0.0
+            # the command's second rule (no negative residual left) proves only
+            # that the rows with a positive residual are not separated, and
+            # takes the other rows with a positive fit as separated; while the
+            # fit is still shrinking towards zero they need not be.  So they are
+            # taken only if their fit is a certificate: the projection gives it
+            # back, to 1e-6 of its largest value and to 1e-3 of each row's own
+            # value (on the designs checked, true certificates come back to
+            # within 3.3e-8 and 7.1e-7, the fits of rows that are not separated
+            # to no better than 2.6e-5 and 0.1); otherwise the rows the rule
+            # cleared are held at zero and the search goes on (each check costs a
+            # projection, and a rejected one lengthens the search, up to the cap)
+            cleared = boundary & (resid > delta)
+            xbd[cleared] = 0.0
             n_sep = int((xbd[boundary] > 0).sum())
-            break
+            if n_sep == 0:
+                break
+            fired = True
+            fit = np.maximum(xbd, 0.0)
+            gap = np.abs(residual(fit))
+            if gap.max() <= 1e-6 * fit.max() and (gap <= 1e-3 * fit)[fit > 0].all():
+                break
+            held |= cleared
         if it == maxiter:
             # the command gives up here and keeps every row
-            return None
-        u = np.where(boundary, np.maximum(xbd, 0.0), u)
-    if n_sep == 0:
+            if not fired:
+                return None
+            undecided = True
+            break
+        u = np.where(boundary & ~held, np.maximum(xbd, 0.0), 0.0)
+    if undecided:
+        # a search that a rejected check sent on may never settle (on the designs
+        # checked, 3,000 rounds did not settle one that 100 had not): the rows the
+        # second rule did not clear are decided by linear programming instead
+        return _separated_by_lp(ys, xs, terms, boundary & ~held)
+    # a row the second rule cleared is not separated, whichever rule ends the search
+    separated = boundary & (xbd > 0) & ~held
+    if n_sep == 0 or not separated.any():
         return None
-    return boundary & (xbd > 0)
+    return separated
 
 
 # --------------------------------------------------------------------------- weighted least squares
@@ -656,7 +805,9 @@ def fit_ppml(spec: EngineSpec) -> EngineFit:
         b, dropped = _normal_solve(res[:, 1:] * root[:, None], res[:, 0] * root, floor)
         resid = res[:, 0] - res[:, 1:] @ b
         eta = z - resid
-        mu = np.maximum(np.exp(eta), 100.0 * _EPS)
+        # a diverging fit overflows here; the next iteration stops on it
+        with np.errstate(over="ignore"):
+            mu = np.maximum(np.exp(eta), 100.0 * _EPS)
 
         dev_old = deviance
         dev = float(np.sum((mu - ys) if w is None else w * (mu - ys)))
@@ -689,7 +840,8 @@ def fit_ppml(spec: EngineSpec) -> EngineFit:
         b[keep_cols] = np.linalg.lstsq(xt[:, keep_cols] * root[:, None], zt * root, rcond=None)[0]
     resid = zt - xt @ b
     eta = z - resid
-    mu = np.maximum(np.exp(eta), 100.0 * _EPS)
+    with np.errstate(over="ignore"):
+        mu = np.maximum(np.exp(eta), 100.0 * _EPS)
 
     wn = wi * (n_obs / wi.sum())
     rank = int(keep_cols.sum())
@@ -721,7 +873,8 @@ def fit_ppml(spec: EngineSpec) -> EngineFit:
 
     rss = float(np.sum(wn * resid * resid))
     used_df = n_obs - df_a - rank - df_a_nested
-    rmse = float(np.sqrt(rss / used_df)) if used_df != 0 else float(np.sqrt(rss))
+    with np.errstate(invalid="ignore"):  # nan when used_df < 0
+        rmse = float(np.sqrt(rss / used_df)) if used_df != 0 else float(np.sqrt(rss))
 
     # ---- covariance matrix (standardized scale, constant last)
     V = None

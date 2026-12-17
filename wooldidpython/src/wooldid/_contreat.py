@@ -6,9 +6,9 @@ indicator, a dose slope: the cell term becomes ``i._i#i._t#i.targetflag##c.dose`
 ``contreatpoly(k)`` the dose enters as a polynomial).  The baseline effect of the dose
 outside the treated cells is partialled out by ``contreatcontrols()`` through copies of the
 dose (the "ringer" variables) that the marginal-effect calculations never move: absorbed
-by default, explicit regressors under ``ccnoabsorb`` and on some poisson paths.  Because
-the ringer is a bit-exact copy of the dose, the pooled ``c.dose`` column of the
-margins-visible block is collinear with it and is dropped.
+by default, explicit regressors under ``ccnoabsorb`` and on some poisson paths.
+The pooled ``c.dose`` column should drop when it duplicates the dose controls.
+The dose-term check flags a retained duplicate or a missing identifiable cell term.
 
 The average marginal effect (ame) of the dose is the weighted average, over the treated
 rows, of the derivative of the linear index with respect to the dose; under
@@ -21,9 +21,12 @@ Entry points called by the pipeline
     Before the regression is assembled: option values, the dose-variation check (treated
     cells without dose variation are dropped), the lattice, the ringer copies, the model's
     term strings (``run.cell_term``, ``run.reg_head``, ``run.absorb_extra``) and the
-    reference-pool screens.
+    reference-pool screens. Small dose units can trigger an advisory on the observed fit.
 ``after_fit(run)``
     Right after the regression: the cell-containment screen (its refusal or caution).
+``dose_drop(run)`` and ``dose_drop_say(run, found)``
+    Check the fitted dose terms. An affected refit fails even when the observed
+    fit would only receive a caution.
 ``dose_screens(run)``
     Inside the collinearity screens: the lattice within-piece refusal and the caution for a
     run whose every treated dose-slope term was dropped.
@@ -225,6 +228,15 @@ def setup(run) -> None:
     current = bool(getattr(o, "current_syntax", False))
     if current:
         _dose_cells_current(run, st)
+        if not run.repmode:
+            # Compare on the dose scale so a high power cannot underflow.
+            peak = np.max(np.abs(run.var(st.var)[run.ifvar]), initial=0.0)
+            if 0 < peak <= 10.0 ** (-6.0 / st.poly):
+                run.log.caution(
+                    f"Caution: the continuous treatment variable {st.var} or its powers have very small values "
+                    "in the current units. This can make estimates and standard errors unreliable. "
+                    f"Consider rescaling {st.var} to larger numerical values before estimation."
+                )
     elif not st.uz:
         _dose_cells(run, st)
     _build_lattice(run, st)
@@ -517,6 +529,7 @@ def _build_terms(run, st) -> None:
 
     inserter = fe = absorbed = ""
     null_made = False
+    counted: Dict[str, Dict[str, np.ndarray]] = {}
     cc = st.cc
     ltype = st.latticetype
     if cc:
@@ -532,6 +545,14 @@ def _build_terms(run, st) -> None:
             mt = "_ct_mt"
             run.vars[mt] = _modified_ttre(run)
         head = headabs = tail = ""
+        # an absorbed by-group term is counted on the dose standardised inside its groups
+        # (see _standardised_ringers), except byTreated and byTtre when the onset is not
+        # constant within i: the group constants are then not in the model, and the Stata
+        # command keeps the raw powers there
+        onset_varies = False
+        if not lat and run.safetyinput == "off" and ("byTreated" in cc or "byTtre" in cc):
+            onset = np.where(np.isnan(run.ttre), -np.finfo(float).max, run.ttre)
+            onset_varies = bool(np.any(run.ifvar & (by_min(onset, [run.i], run.ifvar) != by_max(onset, [run.i], run.ifvar))))
         if "basic" in cc or o.poisson:
             run.vars["_ct_null"] = np.ones(run.n)
             null_made = True
@@ -550,6 +571,8 @@ def _build_terms(run, st) -> None:
                 tail += f" i.{var}{ringerinj}"
                 if lat:
                     tail += f" i.{var}{p2}"
+                if not (onset_varies and word in ("byTreated", "byTtre")):
+                    counted[f"i.{var}{ringerinj}"] = _standardised_ringers(run, st, var, ringers)
         fe = f"{head} {tail}"
         if tail.strip():
             headabs = ""
@@ -589,7 +612,7 @@ def _build_terms(run, st) -> None:
         # read by the coarse-controls step, which places the ccc_absorb() slopes here
         run.ccc_absorb_explicit_at = len(run.reg_head)
     if st.absorbed:
-        run.absorb_extra.extend(_absorb_spelling(run, st.absorbed))
+        run.absorb_extra.extend(_absorb_spelling(run, st.absorbed, counted))
 
 
 def _norm(text: str) -> str:
@@ -630,7 +653,45 @@ def _ppml_multislope(text: str) -> bool:
     return False
 
 
-def _absorb_spelling(run, text: str) -> List[str]:
+def _standardised_ringers(run, st, var: str, ringers: Sequence[str]) -> Dict[str, np.ndarray]:
+    """The columns the degrees-of-freedom count reads for the dose slopes of the absorbed
+    term on ``var`` (and the lattice): the dose standardised inside each of the term's
+    groups, one column per power, keyed by the raw power's name.
+
+    The Stata command hands ``reghdfe`` these columns in place of the raw powers.  With the
+    group constants they span the same space, so the fit is the same and the absorber here
+    solves it on the raw powers, but ``reghdfe`` counts a slope where the column it is
+    handed is not zero in a group.  That count differs from the raw powers' in three cases:
+    a group whose dose takes two values of equal weight (the standardised square is zero
+    there, and the square adds nothing to the fit in that group); a dose of very small
+    magnitude (a raw power falls under the zero threshold, a standardised one does not);
+    and a group whose dose is zero on every row the fit keeps but not on every row of the
+    sample (the columns are built before singletons and separated rows are dropped, so
+    its standardised dose is a nonzero constant and its slopes are counted, though they
+    are not identified).  Variation is assessed within each group.  For a flat group
+    the Stata command's sample-wide cutoff decides whether to count a nonzero constant.
+    """
+    from ._hdfe import level_standardised
+
+    m = run.ifvar
+    keys = [np.asarray(run.vars[var], dtype=np.float64)]
+    if st.latvar:
+        keys.append(np.asarray(run.vars[st.latvar], dtype=np.float64))
+    codes, _ = group_codes(keys, m)
+    x = np.asarray(run.vars[ringers[0]], dtype=np.float64)[m]
+    cutoff = 1e-5 * float(np.std(x, ddof=1)) if x.size > 1 else 0.0
+    if not np.isfinite(cutoff):
+        cutoff = 0.0
+    z = level_standardised(x, codes[m], np.asarray(run.w, dtype=np.float64)[m], len(ringers), cutoff)
+    out: Dict[str, np.ndarray] = {}
+    for k, name in enumerate(ringers):
+        col = np.full(run.n, np.nan)
+        col[m] = z[:, k]
+        out[name] = col
+    return out
+
+
+def _absorb_spelling(run, text: str, counted: Optional[Dict[str, Dict[str, np.ndarray]]] = None) -> List[str]:
     """Translate absorbed terms as ``reghdfe`` reads them into the spelling the absorber
     takes.
 
@@ -641,7 +702,9 @@ def _absorb_spelling(run, text: str) -> List[str]:
     ``f#g``).  Each term is a separate absorbed set, so a term whose grouping is already
     absorbed (``i.coh#c.r`` beside ``i.coh``) is given copies of its variables to keep
     the two sets apart.  A term with both intercepts and slopes is recorded in
-    ``run.absorb_joined``: ``reghdfe`` counts it as one entry.
+    ``run.absorb_joined``: ``reghdfe`` counts it as one entry.  ``counted`` gives, for a
+    term of ``text``, the columns its slopes are counted on; they are recorded in
+    ``run.absorb_counts`` under the spelled grouping.
     """
     o = run.o
     base = f"i.{run.user_name(run.names['i'])} i.{run.user_name(run.names['t'])} {run.user_term(o.fe or '')}"
@@ -679,6 +742,9 @@ def _absorb_spelling(run, text: str) -> List[str]:
             ivars = renamed
             key = tuple(ivars)
         taken.add(key)
+        if counted and tok in counted:
+            for cv in cvars:
+                run.absorb_counts[(frozenset(ivars), cv)] = counted[tok][cv]
         group = "#".join(f"i.{v}" for v in ivars)
         if intercept:
             out.append(group)
@@ -721,11 +787,18 @@ def _screen_bycohort(run, st) -> None:
     ref = treated & (run._t == 0)
     has_ref = by_max(ref.astype(float), [run.i], treated)
     sd, cnt = _group_sd(x, [run.i], ref)
-    total = _sample_sd(x[samp])
+    sample = x[samp]
+    total = _sample_sd(sample)
     if not (total > 0):
         total = 0.0
+    # Summing the same decimal repeatedly can give both the cohort and
+    # sample SDs a small positive value. Equal endpoints prove that no
+    # treated cohort can have variation, regardless of those roundoff errors.
+    constant = sample.size > 0 and sample.min() == sample.max()
     with np.errstate(invalid="ignore"):
-        bad = np.any(treated & (has_ref == 0)) or np.any(ref & ((cnt < 2) | np.isnan(sd) | (sd <= SCREEN_TOL * total)))
+        bad = np.any(treated & (has_ref == 0)) or np.any(
+            ref & (constant | (cnt < 2) | np.isnan(sd) | (sd <= SCREEN_TOL * total))
+        )
     if bad:
         raise WooldidError(
             f"Error: the continuous treatment variable {st.var} has no variation in the reference period for at least "
@@ -971,6 +1044,91 @@ def _dose_screens_current(run, st) -> None:
             run.amescrublo = 1
 
 
+def dose_drop(run) -> Tuple[int, List[Tuple[float, float]], List[str]]:
+    """The dose-term screen (wooldid_dosedrop), read off the fitted design.
+
+    The treated block is cell##[lattice##]dose polynomial, so at each power a treated
+    cohort-period cell needs one live dose term per lattice bin it has rows in (one term
+    without a lattice), and the block's pooled dose terms (the dose alone, or by lattice
+    bin) duplicate the ``contreatcontrols()`` terms and are meant to be the ones dropped.
+    A cell is short at a power when it has fewer live dose terms than bins holding more
+    than ``contreatpoly()`` distinct dose values on its estimation rows with positive
+    weight.  Returns the number of terms short, the short cells as (_i, _t) in the order
+    Stata lists them, and the names of the pooled dose terms kept.  Only a term whose
+    other factors are the cell's and the lattice's is read.
+    """
+    o = run.o
+    st = run.ct
+    lat = st.latvar if (o.lattice and st.latvar) else None
+    allowed = {"_i", "_t", "targetflag"} | ({lat} if lat else set())
+    kept: Dict[Tuple[float, float, int], int] = {}
+    cand = set()
+    pooled: List[str] = []
+    for block in run.design.blocks:
+        power = block.cont.count(st.term)
+        if power == 0 or power != len(block.cont):
+            continue
+        cats = [f.var for f in block.cat]
+        if any(v not in allowed for v in cats):
+            continue
+        cell = [v in cats for v in ("_i", "_t", "targetflag")]
+        if not any(cell):
+            pooled += [block.names[k] for k in range(len(block.names)) if not run.omitted[block.offset + k]]
+            continue
+        if not all(cell):
+            continue
+        pi, pt, pf = cats.index("_i"), cats.index("_t"), cats.index("targetflag")
+        for k in range(len(block.names)):
+            if block.combos[k, pf] != 1:
+                continue
+            key = (float(block.combos[k, pi]), float(block.combos[k, pt]))
+            if run.omitted[block.offset + k]:
+                cand.add(key)
+            else:
+                kept[key + (power,)] = kept.get(key + (power,), 0) + 1
+    if not cand:
+        return 0, [], pooled
+    x = run.var(st.var)
+    with np.errstate(invalid="ignore"):
+        rows = run.esamp & run.ifvar & (run.targetflag == 1) & (run.w > 0)
+    piece = [run._i, run._t] + ([run.vars[lat]] if lat else [])
+    nvals = by_sum(tag_first(piece + [x], rows).astype(np.float64), piece, rows)
+    with np.errstate(invalid="ignore"):
+        rich = rows & (nvals > st.poly)
+    bins: Dict[Tuple[float, float], int] = {}
+    for r in np.nonzero(tag_first(piece, rich))[0]:
+        key = (float(run._i[r]), float(run._t[r]))
+        bins[key] = bins.get(key, 0) + 1
+    nhit = 0
+    cells = []
+    for key in sorted(cand, key=lambda c: f"{format_level(c[0])}/{format_level(c[1])}"):
+        short = sum(max(0, bins.get(key, 0) - kept.get(key + (w,), 0)) for w in range(1, st.poly + 1))
+        if short > 0:
+            nhit += short
+            cells.append(key)
+    return nhit, cells, pooled
+
+
+def dose_drop_say(run, found: Tuple[int, List[Tuple[float, float]], List[str]]) -> None:
+    """The message of the dose-term screen (wooldid_dosedropsay): a refusal, r(322), unless
+    the working safety value is off, where the same text is a caution."""
+    nhit, _, pooled = found
+    if nhit == 0 and not pooled:
+        return
+    o = run.o
+    text = (
+        "estimated AMEs are probably wrong, as may be the ATTs. Issue: failed continuous treatment "
+        "multicollinearity checks, usually generated when the continuous treatment variable has a large mean "
+        f"relative to its variance (within i-t{' by lattice bin' if o.lattice else ''} cells)."
+    )
+    # shifting the dose changes what is estimated under these two: no centering sentence
+    if not o.contreatelasticity and not o.contreatwithin:
+        text += " Centering the continuous treatment variable might fix this."
+    if run.safety != "off":
+        raise WooldidError("Error: " + text, rc=322)
+    run.log.caution("Caution: " + text)
+
+
 # ---------------------------------------------------------------------------------- effects
 def scrub(run, row: np.ndarray) -> np.ndarray:
     """A six-entry ame row with the inference columns (and under a void, the estimate)
@@ -1091,6 +1249,9 @@ _YTEXT = {"att": "ATT", "att_it": "ATT_it", "att_itime": "ATT_itime", "att_i": "
 
 
 def _ceffecttype(run, st) -> str:
+    if run.o.poisson and getattr(run.o, "current_syntax", False):
+        # the current command names only the dyex operator; dydx effects are Effects
+        return "Elasticities (dyex)" if st.etype == "dyex" else "Effects"
     if run.o.poisson:
         return "Elasticities (dyex)" if st.etype == "dyex" else "Semi-elasticities (dydx)"
     return "Semi-elasticities (dyex)" if st.etype == "dyex" else "Effects"
@@ -1200,7 +1361,9 @@ def _cfx_table(run, D, weights, mask, plotvar, endpoint: int, nose: bool, ame: b
         rows.append(row[:endpoint])
     body = np.vstack(rows) if rows else np.zeros((0, endpoint))
     names = [f"lattice_{format_level(v)}" for v in levels]
-    cols = ["b", "se", "t", "pvalue", "ll", "ul"][:endpoint]
+    # margins names the statistic z after a poisson fit; the Stata command names it t where it
+    # pads the short table of margins' nose to six columns
+    cols = ["b", "se", "z" if run.o.poisson and with_se else "t", "pvalue", "ll", "ul"][:endpoint]
     return body, names, cols
 
 

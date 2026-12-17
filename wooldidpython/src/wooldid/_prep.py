@@ -238,9 +238,9 @@ def build_sample(run) -> None:
             )
 
     # an empty sample is not refused here: the relative-time stage finds no treated
-    # period and says so; the Stata command's summary of the time variable over the
-    # sample prints the line below first
-    if not ifvar.any():
+    # period and says so; the earlier command's summary of the time variable over the
+    # sample printed the line below first (the current command's summary is quiet)
+    if not ifvar.any() and not getattr(o, "current_syntax", False):
         run.log.note("(no observations)")
     run.maxyear = float(np.max(run.t[ifvar])) if ifvar.any() else np.nan
     run.minyear = float(np.min(run.t[ifvar])) if ifvar.any() else np.nan

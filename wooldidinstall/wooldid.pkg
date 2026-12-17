@@ -14,7 +14,7 @@ d estimates and related parallel trends assumption tests (including Roth
 d (2022) pre-trend power diagnostics via pretrendtest()), simultaneous
 d confidence bands for event studies, estimation of average and marginal
 d treatment effects in the presence of a continuous treatment (or
-d treatment intensity) variable [experimental], a table of cohort-period
+d treatment intensity) variable, a table of cohort-period
 d (i-t) level effects, replay of stored results, and a fast
 d point-estimates-only mode. This suite also can produce event study
 d plots, histograms of treatment effects by cohort, and plots of treatment
@@ -37,7 +37,7 @@ d Requires: Stata 16, reghdfe, ftools
 d
 d Optional packages: ppmlhdfe
 d
-d Distribution-Date: 20261213
+d Distribution-Date: 20261216
 d
 
 f wooldid.ado

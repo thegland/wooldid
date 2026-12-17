@@ -1019,6 +1019,8 @@ def _ceffecttype(e) -> str:
     text = "Semi-elasticities (dyex)" if cet == "dyex" else "Effects"
     if _mac(e, "wdid_poisson") == "poisson" and _mac(e, "wdid_contreat"):
         text = "Elasticities (dyex)" if cet == "dyex" else "Semi-elasticities (dydx)"
+        if _mac(e, "wdid_replayv") == "3" and cet != "dyex":
+            text = "Effects"  # the current command names only the dyex operator
     return text
 
 

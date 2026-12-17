@@ -31,6 +31,8 @@ import numpy as np
 import scipy.sparse as sp
 from scipy.sparse.csgraph import connected_components
 
+from ._errors import WooldidError
+
 __all__ = [
     "AbsorbTerm",
     "Absorber",
@@ -39,6 +41,7 @@ __all__ = [
     "count_components",
     "factorize",
     "is_nested",
+    "level_standardised",
     "singleton_mask",
 ]
 
@@ -82,6 +85,11 @@ class AbsorbTerm:
         ``absorb()``, whether it is an intercept, indices of its columns in
         ``slopes``).  ``reghdfe`` counts degrees of freedom entry by entry, so
         :func:`absorbed_dof` does too; the projection uses the combined term.
+    count_slopes : optional (N, S) array that :func:`absorbed_dof` reads in place of
+        ``slopes``.  The Stata command hands ``reghdfe`` some slopes on columns that
+        span what ``slopes`` spans with the group intercepts (the dose standardised
+        inside each group, :func:`level_standardised`), and ``reghdfe`` counts a slope
+        where the column it is handed is not zero.  The projection uses ``slopes``.
     """
 
     codes: np.ndarray
@@ -90,6 +98,7 @@ class AbsorbTerm:
     intercept: bool = True
     name: str = ""
     factors: Optional[Tuple[Tuple[int, bool, Tuple[int, ...]], ...]] = None
+    count_slopes: Optional[np.ndarray] = None
 
     def __post_init__(self) -> None:
         self.codes = np.asarray(self.codes, dtype=np.int64).reshape(-1)
@@ -98,6 +107,13 @@ class AbsorbTerm:
             if s.ndim == 1:
                 s = s[:, None]
             self.slopes = s
+        if self.count_slopes is not None:
+            c = np.asarray(self.count_slopes, dtype=np.float64)
+            if c.ndim == 1:
+                c = c[:, None]
+            if self.slopes is None or c.shape != self.slopes.shape:
+                raise ValueError("count_slopes must have the shape of slopes")
+            self.count_slopes = c
 
     @property
     def n_slopes(self) -> int:
@@ -112,7 +128,8 @@ class AbsorbTerm:
         """The term restricted to the rows in ``keep``, with levels re-coded."""
         codes, n_levels = factorize(self.codes[keep])
         slopes = None if self.slopes is None else self.slopes[keep]
-        return AbsorbTerm(codes, n_levels, slopes, self.intercept, self.name, self.factors)
+        count = None if self.count_slopes is None else self.count_slopes[keep]
+        return AbsorbTerm(codes, n_levels, slopes, self.intercept, self.name, self.factors, count)
 
     def design(self) -> sp.csr_matrix:
         """Sparse design matrix of the term (intercept columns, then slopes)."""
@@ -606,6 +623,52 @@ class DofTable:
         return int(self.levels[self.nested].sum())
 
 
+def level_standardised(
+    x: np.ndarray, codes: np.ndarray, weights: Optional[np.ndarray], powers: int, cutoff: float
+) -> np.ndarray:
+    """Powers of ``x`` standardised inside each group: an (N, powers) array.
+
+    These are the columns the Stata command writes for the slopes of its absorbed
+    by-group dose controls (its ``wooldid_ccabs``).  Inside a group, ``z1`` is ``x``
+    less its weighted mean, divided by its weighted standard deviation there, and
+    ``zk`` is ``z1**k`` less its weighted mean.  With the group intercepts they span
+    what the raw powers span.  Test variation relative to the group's own magnitude.
+    The sample-wide ``cutoff`` only chooses the constant for a flat group, 1 or 0.
+    """
+    x = np.asarray(x, dtype=np.float64)
+    codes = np.asarray(codes, dtype=np.int64)
+    w = np.ones(x.shape[0]) if weights is None else np.asarray(weights, dtype=np.float64)
+    n = int(codes.max()) + 1 if codes.size else 0
+    sw = np.bincount(codes, weights=w, minlength=n)
+    lo = np.full(n, np.inf)
+    hi = np.full(n, -np.inf)
+    np.minimum.at(lo, codes, x)
+    np.maximum.at(hi, codes, x)
+    top = np.maximum(np.abs(lo), np.abs(hi))
+    const = (top > cutoff).astype(np.float64)[codes]
+    with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
+        # Use a local origin when the level is large relative to the spread.
+        # Extreme units also need rescaling before the second moment is formed.
+        anchor = np.where(hi - lo < 1e-4 * top, lo, 0.0)
+        scale = np.where((top > 0) & ((top < 1e-100) | (top > 1e100)), top, 1.0)
+        shifted = (x - anchor[codes]) / scale[codes]
+        z1 = shifted - (np.bincount(codes, weights=w * shifted, minlength=n) / sw)[codes]
+        sd = np.sqrt(np.bincount(codes, weights=w * z1**2, minlength=n) / sw)
+        if not np.isfinite(z1).all() or not np.isfinite(sd[codes]).all() or np.any((lo < hi) & (sd == 0)):
+            raise WooldidError(
+                "Error: could not standardize a continuous control within a group. "
+                "Check the scale of the control and the weights.", rc=459,
+            )
+        vary = ((lo < hi) & (sd > 1e-12 * (top / scale)))[codes]
+        z1 = np.where(vary, z1 / sd[codes], const)
+        out = [z1]
+        for k in range(2, powers + 1):
+            zk = np.where(vary, z1 ** k, const)
+            mean = (np.bincount(codes, weights=w * np.where(vary, zk, 0.0), minlength=n) / sw)[codes]
+            out.append(np.where(vary, zk - mean, zk))
+    return np.column_stack(out)
+
+
 def _slope_scale(x: np.ndarray) -> np.ndarray:
     """Column standard deviations with a floor of 1e-3 (the scale reghdfe divides by)."""
     n = x.shape[0]
@@ -619,14 +682,16 @@ def _flat_slopes(term: AbsorbTerm) -> np.ndarray:
 
     With an intercept that is a group in which the variable is constant; without
     one, a group in which it is zero.  The comparison is made on the variable
-    divided by its standard deviation, with a threshold of 1e-6.
+    divided by its standard deviation, with a threshold of 1e-6.  The columns read
+    are ``count_slopes`` when the term has them: the ones ``reghdfe`` is handed.
     """
     codes = term.codes
     counts = np.bincount(codes, minlength=term.n_levels)
     present = counts > 0
     starts = np.concatenate(([0], np.cumsum(counts[present])[:-1]))
     order = np.argsort(codes, kind="stable")
-    x = (term.slopes / _slope_scale(term.slopes))[order]
+    cols = term.slopes if term.count_slopes is None else term.count_slopes
+    x = (cols / _slope_scale(cols))[order]
     lo = np.minimum.reduceat(x, starts, axis=0)
     hi = np.maximum.reduceat(x, starts, axis=0)
     if term.intercept:
@@ -647,7 +712,8 @@ def _entries(terms: Sequence[AbsorbTerm]) -> List[AbsorbTerm]:
     for t in terms:
         for pos, intercept, cols in t.factors:
             slopes = t.slopes[:, list(cols)] if cols and t.slopes is not None else None
-            out.append((pos, AbsorbTerm(t.codes, t.n_levels, slopes, intercept, t.name)))
+            count = t.count_slopes[:, list(cols)] if slopes is not None and t.count_slopes is not None else None
+            out.append((pos, AbsorbTerm(t.codes, t.n_levels, slopes, intercept, t.name, count_slopes=count)))
     out.sort(key=lambda item: item[0])
     return [t for _, t in out]
 

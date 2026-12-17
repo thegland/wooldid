@@ -636,7 +636,9 @@ def fit_ols(spec: EngineSpec) -> EngineFit:
             # the cluster sums of the scores add up to zero, so a one-way
             # clustered matrix has rank below the number of clusters
             rank_bound = int(n_clust) - 1 if (vce == "cluster" and len(cluster_codes) == 1) else kk
-            f_stat = _wald(b[kept] * scale, v_s, rank_bound) / df_m
+            # symmetrized first (as the poisson engine does): the rounding of the matrix
+            # as computed would otherwise decide which branch of the test runs
+            f_stat = _wald(b[kept] * scale, (v_s + v_s.T) / 2.0, rank_bound) / df_m
             if math.isnan(f_stat):
                 notes.append(
                     "warning: missing F statistic; dropped variables due to collinearity or too few clusters"

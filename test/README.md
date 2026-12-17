@@ -38,7 +38,7 @@ The tests load the working tree's `wooldidinstall/wooldid.ado`.
    re-implemented outside wooldid, `ritest`, HonestDiD, the `pretrends` package, `jwdid`, `csdid`,
    `did_imputation`, `xtevent`, Stata's `bootstrap` prefix, a reghdfe common-onset oracle, and
    internal identities.
-3. **The regression battery** (below): a bit-exact change detector over 76 configurations. It says
+3. **The regression battery** (below): a bit-exact change detector over 84 configurations. It says
    a number moved, not that it was right.
 4. **The certification scripts** (`test_*.do`, with `check_validate_sync.py`): return codes,
    message text and stored results. Most of their calls put `i` at the unit level with `cluster(i)`
@@ -52,9 +52,10 @@ dumps every e() scalar, macro and matrix cell in Stata's exact `%21x` hexadecima
 return code and the variable list after the run. Comparing two runs detects any change in
 returned results, down to the last bit.
 
-- `runbattery.do`: the 76 configurations. 55 run on the older fixtures (unit-level `i`), then the
+- `runbattery.do`: the 84 configurations. 55 run on the older fixtures (unit-level `i`), then the
   18 `rec_*` configurations on the recommended design, then three more on the older fixtures
-  (`ri_basic_fn`, `ri_coarse`, `band_rseed`).
+  (`ri_basic_fn`, `ri_coarse`, `band_rseed`), then eight `rec_cc_*` configurations with a byX dose
+  control on the recommended design.
 - `data/`: the frozen input datasets, and `dta_rec.dta`, the recommended-design fixture (150 units
   in 30 states, 8 periods, onset waves at 4 and 6, half the units never treated).
 - `mkdata.do`, `mkdata_rec.do`: regenerate `data/` (run from `test/`), apart from `dta_mixclus.dta`,
@@ -82,7 +83,7 @@ cd test && mkdir run_1 && cd run_1
 python3 ../compare.py ../baseline . --rtol 0
 ```
 
-(or `suite/run_full.sh battery`). For a change that should not alter results, expect 76
+(or `suite/run_full.sh battery`). For a change that should not alter results, expect 84
 `IDENTICAL` lines and `TOTAL_DIFF_GROUPS=0`. One session takes about 8.5 minutes.
 
 When a change is meant to move output, the differences must be exactly the ones predicted; then the

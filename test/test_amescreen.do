@@ -847,6 +847,7 @@ program define ctget, rclass
   return scalar amese = cond(`rm' < ., `W'[`rm', 2], .)
 end
 local ctneedle "treated cohort-period cell(s) with no within-cell variation in dose, causing them to be dropped"
+local ddneedle "Error: estimated AMEs are probably wrong"
 
 * D0: the oracle, in this build: the same call with the constant cells' rows removed by if()
 mkct
@@ -995,19 +996,30 @@ else {
 * D8: a dose written as zero before onset (the help's advice where the dose is not naturally
 * defined) makes every pre-treatment cell of a treated unit constant at zero. Such cells are
 * structural zeros, never dropped: under esfixedbaseperiod the run completes as before (a
-* literal drop emptied the pretreatment block and died at margins with r(461))
+* literal drop emptied the pretreatment block and died at margins with r(461)).
+* With the unit fixed effects out, the dose control here is the sum of the treated cells' dose
+* terms (the dose is zero before onset and fixed within the unit after), so one cell's term is
+* dropped and the dose-term screen refuses the fit at the default setting (r(322), its message
+* once); D8 to D10 hold that refusal, and under safety(off) what they held before
 mkct
 qui replace dose = dbase
 qui replace dose = 0 if ttre < . & !post
+qui log using ames_d8.txt, text replace name(ames)
 cap noi wooldid y i t ttre, contreat(dose) contreatcontrols(basic) fe(id) cluster(id) esfixedbaseperiod esprelength(3) espostlength(3)
+local d8rcd = _rc
+qui log close ames
+scand5 ames_d8.txt "`ddneedle'"
+local d8err = r(n)
+cap erase ames_d8.txt
+cap noi wooldid y i t ttre, contreat(dose) contreatcontrols(basic) fe(id) cluster(id) esfixedbaseperiod esprelength(3) espostlength(3) safety(off)
 local d8rc = _rc
 local d8N = e(N)
 local d8ndc = e(contreat_ndropcells)
 ctget
 local d8att = r(att)
-if `d8rc' == 0 & `d8N' == 2000 & missing(`d8ndc') & !missing(`d8att') dis "D8 ok"
+if `d8rcd' == 322 & `d8err' == 1 & `d8rc' == 0 & `d8N' == 2000 & missing(`d8ndc') & !missing(`d8att') dis "D8 ok"
 else {
-  dis as error "D8 FAIL: rc=`d8rc' N=`d8N' ndc=`d8ndc' att=`d8att' (want zero-dose pre cells kept, rc 0, N 2000)"
+  dis as error "D8 FAIL: default rc=`d8rcd' refusals=`d8err'; safety(off) rc=`d8rc' N=`d8N' ndc=`d8ndc' att=`d8att' (want r(322) once, then zero-dose pre cells kept, rc 0, N 2000)"
   global pf = $pf + 1
 }
 
@@ -1017,7 +1029,14 @@ else {
 mkct
 qui replace dose = dbase
 qui replace dose = 1 if ttre < . & !post
+qui log using ames_d9.txt, text replace name(ames)
 cap noi wooldid y i t ttre, contreat(dose) contreatcontrols(basic) fe(id) cluster(id) esfixedbaseperiod esprelength(3) espostlength(3)
+local d9rcd = _rc
+qui log close ames
+scand5 ames_d9.txt "`ddneedle'"
+local d9err = r(n)
+cap erase ames_d9.txt
+cap noi wooldid y i t ttre, contreat(dose) contreatcontrols(basic) fe(id) cluster(id) esfixedbaseperiod esprelength(3) espostlength(3) safety(off)
 local d9rc = _rc
 local d9N = e(N)
 local d9ndc = e(contreat_ndropcells)
@@ -1028,9 +1047,9 @@ if _rc == 0 {
   if `d9r' < . local d9pre = d9W[`d9r', 1]
   cap matrix drop d9W
 }
-if `d9rc' == 0 & `d9N' == 2000 & missing(`d9ndc') & !missing(`d9pre') dis "D9 ok"
+if `d9rcd' == 322 & `d9err' == 1 & `d9rc' == 0 & `d9N' == 2000 & missing(`d9ndc') & !missing(`d9pre') dis "D9 ok"
 else {
-  dis as error "D9 FAIL: rc=`d9rc' N=`d9N' ndc=`d9ndc' pre att=`d9pre' (want the pre block kept whole, rc 0)"
+  dis as error "D9 FAIL: default rc=`d9rcd' refusals=`d9err'; safety(off) rc=`d9rc' N=`d9N' ndc=`d9ndc' pre att=`d9pre' (want r(322) once, then the pre block kept whole, rc 0)"
   global pf = $pf + 1
 }
 
@@ -1038,13 +1057,20 @@ else {
 * cells are dropped, the zero-dose pre cells stay
 mkct
 qui replace dose = 0 if ttre < . & !post
+qui log using ames_d10.txt, text replace name(ames)
 cap noi wooldid y i t ttre, contreat(dose) contreatcontrols(basic) fe(id) cluster(id) esfixedbaseperiod esprelength(3) espostlength(3)
+local d10rcd = _rc
+qui log close ames
+scand5 ames_d10.txt "`ddneedle'"
+local d10err = r(n)
+cap erase ames_d10.txt
+cap noi wooldid y i t ttre, contreat(dose) contreatcontrols(basic) fe(id) cluster(id) esfixedbaseperiod esprelength(3) espostlength(3) safety(off)
 local d10rc = _rc
 local d10ndc = e(contreat_ndropcells)
 local d10N = e(N)
-if `d10rc' == 0 & "`d10ndc'" == "5" & `d10N' == 1750 dis "D10 ok"
+if `d10rcd' == 322 & `d10err' == 1 & `d10rc' == 0 & "`d10ndc'" == "5" & `d10N' == 1750 dis "D10 ok"
 else {
-  dis as error "D10 FAIL: rc=`d10rc' ndc=`d10ndc' N=`d10N' (want the 5 post cells dropped and the zero pre cells kept)"
+  dis as error "D10 FAIL: default rc=`d10rcd' refusals=`d10err'; safety(off) rc=`d10rc' ndc=`d10ndc' N=`d10N' (want r(322) once, then the 5 post cells dropped and the zero pre cells kept)"
   global pf = $pf + 1
 }
 

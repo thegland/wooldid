@@ -1,6 +1,6 @@
 * wooldid regression battery. Run from a fresh subdirectory of test/ (see test/README.md):
 *   mkdir test/run1 && cd test/run1 && "<stata>" -e do ../runbattery.do
-* Loads the CURRENT repo wooldid.ado, runs 76 configs (55 older ones, 18 on the recommended design, then 3 more), dumps all e() content
+* Loads the CURRENT repo wooldid.ado, runs 84 configs (55 older ones, 18 on the recommended design, then 3 more, then 8 byX dose-control ones on the recommended design), dumps all e() content
 * (exact %21x hex) + rc + post-run varlist + saved-file names to <cfg>.csv in cwd.
 clear all
 * one Stata-MP processor, whatever launched this file: the dumps are compared bit for bit, and the
@@ -617,6 +617,29 @@ freshstart "`DATA'/dta_binary"
 cap noi wooldid y i t ttre, att att_it cluster(i) esprelength(2) espostlength(2) simultaneousbands rseed(4242)
 local rc = _rc
 dumpres band_rseed `rc'
+
+* ---------------- byX dose controls on the recommended design ----------------
+* contreat() with a byX control, which interacts the dose polynomial with the levels of a factor
+* (and with a lattice with the factor by the lattice bins) inside absorb(). byTime and byTreated at
+* degree 1 with and without lattice(all 3), byCohort and byTtre at degree 1 with it, byTime and
+* byTreated at degree 2 without it. Degree 2 or more with a lattice is left out: on a raw dose its
+* variance matrix can be degenerate or e(F) can move with the parametrization of the dose, so a
+* bit pin there would track rounding rather than the program.
+foreach cfg in ///
+  "rec_cc_time|y3 coh t ttre|att `RC' contreat(dose) contreatcontrols(byTime) esprelength(2) espostlength(2)" ///
+  "rec_cc_time_lat|y3 coh t ttre|att `RC' contreat(dose) contreatcontrols(byTime) lattice(all 3) esprelength(2) espostlength(2)" ///
+  "rec_cc_trt|y3 coh t ttre|att `RC' contreat(dose) contreatcontrols(byTreated) esprelength(2) espostlength(2)" ///
+  "rec_cc_trt_lat|y3 coh t ttre|att `RC' contreat(dose) contreatcontrols(byTreated) lattice(all 3) esprelength(2) espostlength(2)" ///
+  "rec_cc_coh_lat|y3 coh t ttre|att `RC' contreat(dose) contreatcontrols(byCohort) lattice(all 3) esprelength(2) espostlength(2)" ///
+  "rec_cc_ttre_lat|y3 coh t ttre|att `RC' contreat(dose) contreatcontrols(byTtre) lattice(all 3) esprelength(2) espostlength(2)" ///
+  "rec_cc_time_p2|y3 coh t ttre|att `RC' contreat(dose) contreatcontrols(byTime) contreatpoly(2) esprelength(2) espostlength(2)" ///
+  "rec_cc_trt_p2|y3 coh t ttre|att `RC' contreat(dose) contreatcontrols(byTreated) contreatpoly(2) esprelength(2) espostlength(2)" {
+  tokenize `"`cfg'"', parse("|")
+  freshstart "`R'"
+  cap noi wooldid `3', `5'
+  local rc = _rc
+  dumpres `1' `rc'
+}
 
 di "BATTERY_DONE"
 exit, clear

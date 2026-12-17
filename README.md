@@ -35,6 +35,11 @@ or
   ```
 Note: _wooldid_ requires _reghdfe_, _ftools_, and (for Poisson estimation) _ppmlhdfe_.
 
+A longer usage guide for AI agents and advanced users, _wooldid_agent_guide.md_, is in this repository's _wooldidinstall_ folder; it is not installed with the command, but can also be downloaded from within Stata:
+  ```
+ net get wooldid, from(https://raw.githubusercontent.com/thegland/wooldid/main/wooldidinstall/)
+  ```
+
 For the Python implementation:
 ```
 pip install "git+https://github.com/thegland/wooldid.git#subdirectory=wooldidpython"

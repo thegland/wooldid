@@ -1,0 +1,3 @@
+# Stata's frozen output includes literal trailing spaces in macro values.
+# compare.py checks those values exactly.
+test/baseline/*.csv -text whitespace=-blank-at-eol

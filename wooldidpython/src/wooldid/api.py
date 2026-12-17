@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import warnings
 from typing import Any, Dict, Optional, Sequence, Union
 
@@ -17,11 +18,16 @@ from ._syntax import (
     OPTION_SPECS,
     ParsedCommand,
     _is_flag_value,
+    _odd_name,
     check_expression,
+    check_whole_name,
     expand_varlist,
     normalize_options,
     parse_command,
 )
+from ._expr import UnusableColumn, complex_error, is_complex, wide_error, wide_integers
+from ._fv import parse_terms
+from ._screens import float_storage
 from .results import WooldidResults
 from ._current import finalize as finalize_current, message as current_message
 
@@ -85,6 +91,104 @@ def _subset_values(subset: Any, data: pd.DataFrame) -> np.ndarray:
         )
     except (TypeError, ValueError):
         raise TypeError("subset must be a condition (a string) or one number or boolean per row of data") from None
+
+
+# the variable options whose variables only group the rows: their values are never shown,
+# saved or used as numbers, so integers too wide for a double can stand as their ranks
+_GROUPING = ("cluster", "ristrata", "permstrata", "ccc_absorb")
+# the options under which the cluster variable's values are written to a file or matched
+_CLUSTER_VALUES = ("riprobs", "permprobs", "risave", "permsave", "bootsave")
+
+
+def _exact_codes(col: pd.Series) -> np.ndarray:
+    """An integer column as float64 codes that keep its groups, their order and the sign
+    of each value (negative values count up to -1, zero stays 0, positive values count
+    from 1); missing stays ``nan``."""
+    missing = col.isna().to_numpy(dtype=bool)
+    # numpy, nullable and pyarrow integers (a sparse column has no numpy dtype of its own)
+    dtype = col.dtype if isinstance(col.dtype, np.dtype) else getattr(col.dtype, "numpy_dtype", None)
+    if dtype is not None and pd.api.types.is_integer_dtype(dtype):
+        values = col.to_numpy(dtype=dtype, na_value=0)[~missing]
+    else:
+        values = col.astype(object).to_numpy()[~missing]
+    levels, inverse = np.unique(values, return_inverse=True)
+    rank = np.arange(levels.size)
+    negative = int(np.sum(levels < 0))
+    codes = (rank - negative).astype(np.float64)
+    if not np.any(levels == 0):
+        codes[rank >= negative] += 1
+    out = np.full(len(col), np.nan)
+    out[~missing] = codes[np.asarray(inverse).reshape(-1)]
+    return out
+
+
+# characters a file name cannot hold (on Windows, or anywhere for the path separators)
+_UNSAFE_IN_FILE_NAME = re.compile(r'[/\\:*?"<>|\x00-\x1f]')
+
+
+def _exact_columns(
+    data: pd.DataFrame, varlist: Sequence[str], opts: Dict[str, Any], exprs: Sequence[Any] = ()
+) -> pd.DataFrame:
+    """The data, with the columns the command uses that only Python can supply checked.
+
+    A column of complex numbers is refused.  A column of integers beyond 2^53 (which a
+    double cannot tell apart) is refused where its values are used, and where the
+    command only groups rows by it (cluster(), the categorical terms of fe(), the
+    randomization strata) it is replaced by codes that keep its groups and their order,
+    in a copy.  Data without such columns is returned as it is.
+    """
+    grouping: list = []
+    values: list = list(varlist)
+    shown = any(opts.get(k) for k in _CLUSTER_VALUES)
+    for key, spec in OPTION_SPECS.items():
+        text = opts.get(key)
+        if not text or not isinstance(text, str):
+            continue
+        if spec.kind == "fvvarlist":
+            try:
+                terms = parse_terms(text, default_kind="i" if key == "fe" else "c", keep_omitted=True)
+            except WooldidError:
+                # a list the command refuses later, with its own message
+                values.extend(re.findall(r"[^\W\d]\w*", text))
+                continue
+            for term in terms:
+                for f in term.factors:
+                    # a level written in the term (2.g, ib2.g) names a value of the variable
+                    levels = f.only is not None or f.dropped is not None or f.base not in (None, "n")
+                    (grouping if key == "fe" and f.kind != "c" and not levels else values).append(f.var)
+        elif spec.kind in ("varname", "varlist"):
+            group = key in _GROUPING and not (key == "cluster" and shown)
+            (grouping if group else values).extend(text.split())
+        elif key in ("woolcontrols", "lattice", "coarsecohortcontrols"):
+            values.extend(re.findall(r"[^\W\d]\w*", text.partition(",")[0]))
+    recode = []
+    for name in dict.fromkeys(values + grouping):
+        if name not in data.columns:
+            continue
+        col = data[name]
+        if is_complex(col):
+            raise complex_error(name)
+        if wide_integers(col):
+            if name in values:
+                raise wide_error(name)
+            recode.append(name)
+    if not recode:
+        return data
+    # the if condition and the weight use the values of the columns they read: evaluated
+    # here, before the codes replace them, a column too wide is refused (any other
+    # refusal is left to its own place in the command)
+    for k, text in enumerate(exprs):
+        if isinstance(text, str):
+            try:
+                check_expression(text, data, condition=k == 0)
+            except UnusableColumn:
+                raise
+            except (WooldidError, ValueError, TypeError, KeyError):
+                pass
+    data = data.copy()
+    for name in recode:
+        data[name] = _exact_codes(data[name])
+    return data
 
 
 def wooldid(
@@ -187,11 +291,13 @@ def wooldid(
     if varlist and any(v is not None for v in explicit):
         raise WooldidError("give the variables either in the command string or as y=, i=, t=, ttre=", rc=198)
     if not varlist:
-        # each keyword names one variable (a wildcard or range must expand to one)
-        for name in explicit:
+        # each keyword names one variable (a wildcard or range must expand to one); the
+        # outcome and the onset may be a column whose name Stata could not hold
+        for key, name in zip(("y", "i", "t", "ttre"), explicit):
             if name is None:
                 continue
-            names = expand_varlist([name], data)
+            check_whole_name(name, data, carry=key in ("y", "ttre"))
+            names = expand_varlist([name], data, carry=(0,) if key in ("y", "ttre") else ())
             if len(names) > 1:
                 variable_count_screen(5, current)
             varlist += names
@@ -206,7 +312,7 @@ def wooldid(
         w_type, w_exp = _WEIGHT_ALIASES[key], str(weights)
 
     if_exp = parsed.if_exp
-    if_values = None
+    if_values = parsed.if_values
     if subset is not None:
         if if_exp is not None:
             raise WooldidError("if condition given twice", rc=198)
@@ -219,7 +325,13 @@ def wooldid(
     if weights is not None:
         check_expression(w_exp, data)
     if isinstance(subset, str):
-        check_expression(if_exp, data, condition=True)
+        values = check_expression(if_exp, data, condition=True)
+        if current:
+            if_values = values
+    if current and if_values is not None:
+        # wooldid_ifsave holds the condition in Stata's default float storage.
+        # Use the same values in the option checks, design, fit and refits.
+        if_values = float_storage(if_values)
     # the command's options are converted and expanded already (parse_command); a
     # keyword option is read here, in the order of the option table
     given: Dict[str, Any] = dict(parsed.options)
@@ -235,6 +347,7 @@ def wooldid(
         if key in parsed.options:
             repeated.append(key)  # given in the command and again as a keyword
             continue
+        check_whole_name(value, data, option=key)
         given[key] = value
     opts = normalize_options(given, data=data, current=True if current else None)
     for key in repeated:
@@ -243,6 +356,8 @@ def wooldid(
     if opts["update"]:
         # Stata runs update before it counts the variables; it has no counterpart here
         raise WooldidNotImplementedError(f"option update: {NOT_PORTED['update']}")
+    # A saved condition was already checked on the original columns.
+    data = _exact_columns(data, varlist, opts, (None if current else if_exp, w_exp))
     o = None
     try:
         if not current:
@@ -251,7 +366,13 @@ def wooldid(
         # (finalize_options, nvars); the data screens after that see all four
         y_, i_, t_, ttre_ = (list(varlist) + [""] * 4)[:4]
         screens = ValidationData(data, y_, ttre_, if_exp=if_exp, if_values=if_values, w_exp=w_exp, i=i_, t=t_)
-        o = finalize_options(opts, w_type, data=screens, nvars=len(varlist) if current else None)
+        # fe() as typed, which its notation rule reads (the option's value is written out)
+        fe_typed = parsed.fe_typed
+        if not fe_typed and given.get("fe") is not None and "fe" not in parsed.options:
+            fe_typed = normalize_options({"fe": given["fe"]})["fe"]
+        o = finalize_options(
+            opts, w_type, data=screens, nvars=len(varlist) if current else None, fe_typed=fe_typed
+        )
         # the command's own parser notes (such as the assumed weight type) print first
         o.syntax_notes = list(parsed.notes)
         # coarsecohortcontrols() as typed, whose words (a range a-b among them) are
@@ -263,6 +384,10 @@ def wooldid(
             if typed:
                 o.coarsecohortcontrols_typed = typed
         markout_screen(o, screens)
+        # saveplots() names a file after the subgroups() variable (<stem>_ES_<name>_<level>.dta);
+        # a name that cannot be part of a file name is refused before anything is written
+        if o.subgroups and o.saveplots and o.makeplots and _UNSAFE_IN_FILE_NAME.search(o.subgroups):
+            raise _odd_name(o.subgroups, "\n(error in option subgroups())")
     except WooldidError as err:
         # what the Stata command prints before it stops: the parser's notes, the line
         # verbose prints as the checks begin, and the cautions of the checks
@@ -279,8 +404,14 @@ def wooldid(
         raise
     cmdline = _command_text(varlist, if_exp, w_type, w_exp, normalize_given(given))
     if command and not options and weights is None and subset is None:
-        text = " ".join(command.split())
-        cmdline = text if text.startswith("wooldid ") else "wooldid " + text
+        # as Stata stores a command typed in a do-file: the command word and the text after
+        # it, blanks kept; a line break reads as a blank and a tab as the blanks up to the
+        # next tab stop of eight
+        text = command.replace("\r\n", " ").replace("\r", " ").replace("\n", " ").strip()
+        if text.split(None, 1)[:1] != ["wooldid"]:
+            text = "wooldid " + text
+        rest = text.expandtabs(8).split(None, 1)
+        cmdline = "wooldid " + (rest[1].strip() if len(rest) > 1 else "")
 
     names = dict(zip(("y", "i", "t", "ttre"), varlist))
     run = Run(

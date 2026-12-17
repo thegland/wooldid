@@ -541,7 +541,11 @@ class Design:
 
 
 def absorb_terms(
-    varlist: str, data: Mapping[str, np.ndarray], sample: np.ndarray, joined: Sequence[str] = ()
+    varlist: str,
+    data: Mapping[str, np.ndarray],
+    sample: np.ndarray,
+    joined: Sequence[str] = (),
+    counts: Optional[Mapping[Tuple[frozenset, str], np.ndarray]] = None,
 ) -> List[AbsorbTerm]:
     """Translate an ``absorb()`` varlist into absorbed terms on the sample rows.
 
@@ -562,6 +566,10 @@ def absorb_terms(
     intercepts and slopes, so a slope is redundant where its variable is constant in a
     group rather than only where it is zero.  The entries of a joined grouping are
     recorded as one, at the position of the first.
+
+    ``counts`` gives, for a slope on one variable, the column the degrees-of-freedom
+    count reads in its place (``AbsorbTerm.count_slopes``): keyed by the grouping's
+    variables (a frozenset) and the slope variable, one value per row of the data.
     """
     sample = np.asarray(sample, dtype=bool)
     groups: Dict[Tuple[str, ...], dict] = {}
@@ -605,18 +613,29 @@ def absorb_terms(
         key = np.column_stack([np.asarray(data[v], dtype=np.float64)[sample] for v in cats])
         codes, n_levels = factorize(key if key.shape[1] > 1 else key[:, 0])
         slopes = None
+        count = None
         if g["slopes"]:
             cols = []
+            count_cols = []
+            counted = False
             for conts in g["slopes"]:
                 val = np.ones(int(sample.sum()))
                 for v in conts:
                     val = val * np.asarray(data[v], dtype=np.float64)[sample]
                 cols.append(val)
+                other = counts.get((frozenset(cats), conts[0])) if counts and len(conts) == 1 else None
+                if other is None:
+                    count_cols.append(val)
+                else:
+                    count_cols.append(np.asarray(other, dtype=np.float64)[sample])
+                    counted = True
             slopes = np.column_stack(cols)
+            if counted:
+                count = np.column_stack(count_cols)
         name = "#".join(cats)
         factors = tuple(g["factors"]) if complete else None
         if factors and name in joined and len(factors) > 1:
             cols = tuple(c for _, _, fc in factors for c in fc)
             factors = ((factors[0][0], any(ic for _, ic, _ in factors), cols),)
-        out.append(AbsorbTerm(codes, n_levels, slopes, g["intercept"], name, factors))
+        out.append(AbsorbTerm(codes, n_levels, slopes, g["intercept"], name, factors, count))
     return out

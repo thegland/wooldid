@@ -14,12 +14,13 @@
 *       the onset check) and G (randinf() with a cluster finer than i and a county whose i is
 *       missing, out of the observed rows but back in every replication: wooldid_intgate's
 *       verdict is 0).
-*   R2  the worker gate reads the flag: design A's hand-built byCohort replicate is refused under
-*       WOOLDID_REPMODE alone and runs under WOOLDID_REPMODE plus WOOLDID_REFSKIP.
+*   R2  design A's hand-built byCohort replicate fails the reference check with r(459).
+*       Forcing WOOLDID_REFSKIP lets it reach the separate dose-term check, which must
+*       reject the unidentified fit with r(322).
 *   R3  designs whose replicates the screens must still refuse (the verdict is 0 there):
 *       A (count leg, all five contreatcontrols() types, default safety and safety(off), pinned
-*       to the exact failure counts), P (randinf(), i rebuilt) and Z (a pool emptied by a
-*       period drop, though every cluster's own reference rows hold two doses).
+*       to the exact failure counts), P (randinf(), i rebuilt) and Z (all draws unidentified
+*       with a constant reference-cell dose, only period-loss draws fail with a varying one).
 *   R4  design S, where the skip is live: every e() matrix and scalar bit-identical with
 *       WOOLDID_REFNOSKIP set (skip off) and unset, across bootstrap standard, bayes, the att_it
 *       re-id leg, bootcitype(bca) and randinf() (i rebuilt), pooled and esf;
@@ -120,7 +121,10 @@ end
 * Z: 30 states, 3 units each (cohort 5, cohort 9, never). reference doses are 1 except the
 * cohort-9 unit's t = 8 row (dose 2), so each state's own reference rows hold two doses. the
 * never-treated units are observed to t = 7 only, except state 30's, the only control for periods
-* 8-10: a replicate without state 30 drops those periods and with them every dose-2 row
+* 8-10: a replicate without state 30 drops those periods and all reference doses above 1.
+* In the original Z, the reference dose is constant within each cohort, so cohort effects
+* absorb its variation. Varying the t = 8 reference dose across states identifies the
+* common baseline slope. Omitting state 30 still removes all that variation.
 cap prog drop mkZ
 prog def mkZ
   clear
@@ -136,6 +140,7 @@ prog def mkZ
   qui drop if k == 3 & t > 7 & state != 30
   gen byte post = t >= ttre & ttre < .
   gen double dose = cond(post, 1 + runiform(), cond(k == 2 & t == 8, 2, 1))
+  if "`1'" == "varying" qui replace dose = 2 + state/100 if k == 2 & t == 8
   gen double y = 0.02*unit + 0.1*t + 0.3*dose + 0.5*dose*post + 0.5*rnormal()
   sort unit t
 end
@@ -331,6 +336,8 @@ mkA
 verdict A_unit 0 unit 0
 mkZ
 verdict Z_state 0 state 0
+mkZ varying
+verdict Z_varying_state 0 state 0
 mkU
 verdict U_count 1 state 0
 verdict U_phys 0 state 1
@@ -381,7 +388,7 @@ foreach sk in "" 1 {
   global WOOLDID_REFSKIP `sk'
   cap noi wooldid y i t ttre [aw=cnt], contreat(dose) contreatcontrols(byCohort) cluster(unit) fastnose
   local rc = _rc
-  local want = cond("`sk'" == "", 459, 0)
+  local want = cond("`sk'" == "", 459, 322)
   if `rc' != `want' rpfail "R2 FAIL: hand replicate with WOOLDID_REFSKIP `sk' rc `rc', want `want'"
   else di as text "R2 WOOLDID_REFSKIP `sk': rc `rc'"
   if "${WOOLDID_REPMODE}${WOOLDID_REFSKIP}" != "" rpfail "R2 FAIL: a flag outlived the call"
@@ -423,13 +430,28 @@ forval s = 0/1 {
   if `rc' != `wrc' | `nf' != `wnf' rpfail "R3 P `so' FAIL: rc `rc' failed `nf', want rc `wrc' failed `wnf'"
   else di as text "R3 P `so': rc `rc' failed `nf'"
 }
+* Z with no within-cohort reference variation loses a treated dose slope even when
+* state 30 is present. safety(off) allows the observed fit but cannot save any draw.
+local zcmd wooldid y i t ttre, contreat(dose) contreatcontrols(basic) esfixedbaseperiod cluster(state)
+local zboot bootstrap(standard) reps(30) rseed(1) safety(off)
 mkZ
-cap noi wooldid y i t ttre, contreat(dose) contreatcontrols(basic) esfixedbaseperiod cluster(state) bootstrap(standard) reps(30) rseed(1) safety(off)
+cap noi `zcmd'
+local rc = _rc
+if `rc' != 322 rpfail "R3 Z constant FAIL: observed rc `rc', want 322"
+else di as text "R3 Z constant: observed rc 322"
+cap noi `zcmd' `zboot'
+local rc = _rc
+if `rc' != 459 rpfail "R3 Z constant FAIL: bootstrap rc `rc', want 459"
+else di as text "R3 Z constant: bootstrap rc 459"
+
+* With variation in the reference cell, exactly the draws missing state 30 fail.
+mkZ varying
+cap noi `zcmd' `zboot'
 local rc = _rc
 local nf = .
 if `rc' == 0 local nf = e(boot_failed)
-if `rc' != 0 | `nf' != 13 rpfail "R3 Z FAIL: rc `rc' failed `nf', want rc 0 failed 13"
-else di as text "R3 Z: rc `rc' failed `nf'"
+if `rc' != 0 | `nf' != 13 rpfail "R3 Z varying FAIL: rc `rc' failed `nf', want rc 0 failed 13"
+else di as text "R3 Z varying: rc `rc' failed `nf'"
 
 * ---------------------------------------------------------------- R4 skip on = skip off
 local cc1 contreat(dose) contreatcontrols(byCohort) cluster(state)

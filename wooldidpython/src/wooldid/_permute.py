@@ -670,8 +670,11 @@ def _parse_probs(spec: str, onsname: str, ons: np.ndarray, clusvals: np.ndarray)
                 seen[k] = True
                 hit = True
         if not hit:
+            # Stata reads .a to .z as extended missing values, which it shows as typed
+            typed = groups[c + 1].split()[0]
+            shown = typed if re.fullmatch(r"\.[a-z]", typed) else _fmt(cval[c])
             return (
-                f"Error: permprobs() cluster value {_fmt(cval[c])} is not a value of the cluster variable (within "
+                f"Error: permprobs() cluster value {shown} is not a value of the cluster variable (within "
                 "sample).", None, None,
             )
     order = np.argsort(cval, kind="stable")

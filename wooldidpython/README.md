@@ -115,6 +115,27 @@ print(cmd.nobs, kw.nobs, mixed.nobs)
 
 A command string is read as Stata reads it, abbreviations of options and variables included.
 
+An `if` condition (or a `subset=` string) is a Stata expression over the columns. It knows
+`_n`, `_N` and these functions; any other function, a subscript (`x[_n-1]`) and a date literal
+(`td(1jan2020)`; write `mdy(1, 1, 2020)`) are refused.
+
+| Kind | Functions |
+| --- | --- |
+| Logic and missing values | `cond`, `inlist`, `inrange`, `missing`, `mi` |
+| Numbers | `abs`, `ceil`, `exp`, `float`, `floor`, `int`, `invlogit`, `invnormal`, `ln`, `log`, `log10`, `logit`, `max`, `min`, `mod`, `normal`, `round`, `sign`, `sqrt`, `trunc` |
+| Text | `itrim`, `length`, `lower`, `ltrim`, `real`, `regexm`, `rtrim`, `string`, `stritrim`, `strlen`, `strlower`, `strltrim`, `strofreal`, `strpos`, `strrtrim`, `strtrim`, `strupper`, `subinstr`, `substr`, `trim`, `upper`, `word`, `wordcount`, and `ustrlen`, `ustrlower`, `ustrpos`, `ustrregexm`, `ustrtrim`, `ustrupper`, `usubinstr`, `usubstr` |
+| Dates | `day`, `dofh`, `dofm`, `dofq`, `dofw`, `dofy`, `dow`, `doy`, `halfyear`, `hofd`, `mdy`, `mofd`, `month`, `qofd`, `quarter`, `week`, `wofd`, `year`, `yh`, `ym`, `yofd`, `yq`, `yw` |
+
+The date functions take Stata's numeric dates (a daily date counts days from 1 January 1960).
+`string()` and `strofreal()` take the default format, most `%w.df` and `%w.de` formats up to
+width 22 and `%w.dg` formats up to width 21, and give `""` for an empty or blank format, as in
+Stata; the others (such as `%9.3g`, `%30.2f` or `%9.2gc`) are refused. As in Stata, `strlen()`, `length()`,
+`substr()` and `strpos()` count bytes and `lower()`, `upper()`, `strlower()` and `strupper()`
+convert ASCII letters only, while the `u` functions count characters and convert every letter.
+`regexm()` and `ustrregexm()` read a pattern with Python's `re` module; a class inside brackets,
+such as `[[:digit:]]`, matches what it matches in Stata. `real()` reads `.a` to `.z` as the plain
+missing value.
+
 ### Selected Options by Purpose
 
 #### Choice of Estimand(s):
@@ -127,7 +148,8 @@ A command string is read as Stata reads it, abbreviations of options and variabl
 - cluster(_varlist_) - specify the clustering variable(s)
 - impvalues - implement Ibragimov and Muller-style inference
 - randinf(_shuffle|probabilities_) - randomization inference: re-randomizes which clusters carry which treatment-onset dates (shuffle or user-supplied probabilities, sampled or exact enumeration, optional strata), re-estimates under each counterfactual assignment, and compares the observed estimate to the resulting null distribution (reps(), riexact, ristrata(), riprobs(), ritstat, riside(), riabs, risave())
-- bootstrap(_mode_) - bootstrap standard errors, replacing the reported inference (standard errors, t or z statistics, p-values, confidence intervals, joint tests, and subgroup contrasts) with bootstrap quantities: bootstrap(standard) resamples clusters with replacement, bootstrap(bayes) reweights them with cluster-level Dirichlet draws; also uses reps(), level(), and rseed()
+- bootstrap(_mode_) - use bootstrap inference for coefficients, subgroup contrasts and joint tests. `bootstrap(standard)` resamples clusters with replacement and `bootstrap(bayes)` uses cluster-level Dirichlet weights. Related options include `reps()`, `level()` and `rseed()`.
+- bootcitype(_percentile|bc|bca|wald_) - choose the intervals and p-values for coefficients and pairwise subgroup contrasts. The default is `percentile`. The joint test of subgroup equality always uses recentered draws, so the pairwise and joint p-values can differ even with two subgroups.
 
 #### Event Study:
 - esfixedbaseperiod - specifies use of a fixed reference period, rather than a pooled one
@@ -143,7 +165,7 @@ A command string is read as Stata reads it, abbreviations of options and variabl
 - subgroups(_variable_) - variable whose levels specify subgroups for which estimates are to be produced
 
 #### Controls and Fixed Effects:
-- controls(_fv varlist_) - specify control variables
+- controls(_fv varlist_) - specify control variables. An omitted standalone numeric control raises `WooldidError` with code 322. Check for collinearity and consider centering the control if the omission is unexpected. Explicit `safety(off)` keeps the fitted model with a caution. The check skips factor terms, explicit omissions, repeated names and variables also used in interactions, `fe()`, `contreat()` or `woolcontrols()`. Affected replications fail by default. Under `safety(off)` that omission alone does not cause failure. If the omission first occurs during resampling, one caution names the controls in the first affected fit.
 - fe(_fv varlist_) - specify additional fixed effects
 - timetrends - include cohort-specific time trends, and make adjustments to estimation process and identification checks to accommodate these trends
 - woolcontrols(_varlist_[, noabsorb]) - implements the specified controls following Wooldridge (2025): for each control x specified, includes cohort i X x interaction terms, period t X x interaction terms, and interactions between the indicators for all non-reference-period cohort-period cells and a version of x that has been de-meaned within i-t cells; if suboption noabsorb is specified, all are placed in the main regression statement. Requires coarse cohorts (many observations per cohort-period)
@@ -242,12 +264,42 @@ level 95, with `_ana` and `_ri` variants under `randinf()`).
 numeric or Boolean where Stata needs a numeric variable (text and datetime columns are refused).
 `NaN` and `pd.NA` are missing values, so a missing onset marks a never-treated cohort. Read a
 Stata dataset with `pd.read_stata(path, convert_categoricals=False, convert_dates=False)` to keep
-its stored values. Weights name a column: as in Stata, an expression such as `[aw=w*2]` is
-refused.
+its stored values. Weights name a column: an expression such as `[aw=w*2]` is refused.
+
+A DataFrame has one missing value. Stata's extended missing values (`.a` to `.z`) arrive as
+`NaN` when a dataset is read, and the codes `.a` to `.z` are refused in a condition
+(`real(".a")` is `.` here and `.a` in Stata).
+
+Column names can be longer than Stata's 32 characters. A column whose name Stata could not hold
+(a character other than letters, digits and underscores, or a leading digit) can be the outcome or
+the onset, or be named in `cluster()` or `subgroups()`, unless the name has a blank (or, in an
+option, a comma). A quote in such a name, or a comma in the outcome's or the onset's, works only
+by keyword, and with `saveplots()` and `makeplots` a `subgroups()` name that cannot be part of a
+file name (with `/`, `\`, `:`, `*`, `?`, `"`, `<`, `>` or `|`) is refused. In those four places
+a column of exactly the name given comes first, even where Stata would read the text as a range
+or a pattern (`cluster(a-b)` beside a column named `a-b`). Elsewhere such a name is refused, and
+so is a wildcard or range that would take it, but text that Stata reads as notation (`i.g`,
+`c.x#c.z`, `x1-x3`) is read as notation first, whatever the columns. In a command string a blank
+separates names, as in Stata: `controls(log wage)` names `log` and `wage`.
+A weight or an `if` condition that is exactly a column's name is that column when Stata could
+hold the name, and also when the text does not read as an expression on the data: it does not
+parse, or it names a variable or a function that is not there (`subset="in sample"`,
+`weights="my w"`). Such a name works only by keyword when it has a parenthesis or a quote. Text
+that can be evaluated is the expression: `subset="x-1"` is `x` minus 1 even beside a column named
+`x-1`. In a condition `_n` and `_N` are always the row number and the row count, and as a weight
+they are refused. Integers
+beyond 2^53, which a floating-point number cannot hold exactly, are grouped exactly where they
+only group rows (`cluster()`, the factor terms of `fe()`, `ristrata()`) and are refused where
+their values are used, shown or saved. Complex columns are refused. A column the command does not
+use matters only as in Stata, where it can make an abbreviation ambiguous, unless Stata could not
+hold its name: a wildcard or range that would take it is refused, and so can be a keyword value
+equal to its name when the name has a blank or a comma. The DataFrame is never modified.
 
 **Errors and cautions.** An error raises `WooldidError` with Stata's message and return code
 (`.rc`); its `.messages` holds what the run issued before it. Cautions are issued as
-`WooldidWarning` during the run and kept, with the run's notes, in `res.messages`.
+`WooldidWarning` during the run and kept, with the run's notes, in `res.messages`. The cautions
+and notes that Stata prints with its results (on failed replications, for example) are in
+`res.summary()` only.
 
 **Figures.** With matplotlib installed, `makeplots`, `makecfxplots` and `histogramcohorteffects`
 store matplotlib figures in `res.figures` under Stata's graph names (`att_fullmodel`, and
@@ -266,11 +318,29 @@ figure.savefig("event_study.png", dpi=150, bbox_inches="tight")
 
 ## Checking against Stata
 
-The port was checked against Stata wooldid 1.4.2. In 76 test configurations, with Stata's random
-draws replayed exactly, and in a separate comparison of 622 configurations, every stored result
-agrees with Stata's within a relative 1e-6 (for entries near zero, 1e-9 of the result's scale) and
-every refusal has Stata's message and return code, apart from the differences listed below.
-Printed results and messages were compared with Stata's line by line in live runs.
+**Broad comparisons used Stata wooldid 1.4.3.** Python matched all 76 configurations
+that replayed Stata's random draws. A separate comparison of 622 configurations found
+541 numerical matches, 73 matching refusals (message and return code) and 8 known
+differences. The tolerance for stored results was 1e-6 relative, or 1e-9 of the
+result's scale for entries near zero. The review also compared printed output line
+by line and ran 2,028 additional checks on fresh data.
+
+**Comparisons with Stata wooldid 2.0 covered specific changes.** Both programs evaluate
+an `if` condition once per run, including when resampling. Direct comparisons covered
+this behaviour and eight configurations of the continuous treatment controls.
+The results agreed in those eight configurations. On 21 additional designs, the
+absorbed degrees of freedom (`df_a`) agreed in every case.
+
+Stata wooldid 2.0 standardises the dose within groups for the `byTreated`, `byTtre`,
+`byCohort` and `byTime` controls in `contreatcontrols()`. Under `poisson` it also
+standardises the absorbed `woolcontrols()` slopes after the first. Python solves
+for these terms using the original variables and counts absorbed degrees of freedom
+using the standardised columns.
+
+Both programs also check `fe()` syntax, omitted standalone controls and the scale
+and identification of dose terms. Each program checks its own regression fit.
+Differences in which terms the regression retains can affect whether a fit passes
+or which replications contribute to inference. The next section describes these cases.
 
 ## Differences from Stata
 
@@ -281,11 +351,22 @@ Printed results and messages were compared with Stata's line by line in live run
 - When `bootsave()` cannot write its file, the port gives wooldid's caution but not the file error Stata itself prints (`file ... could not be opened`).
 - Stata's `reghdfe` gives different results for an outcome of order 1e-13 than for the same outcome rescaled; the port does not. Rescale such outcomes before estimating in Stata.
 - A quantity that is zero in exact arithmetic (a variance, an exact fit's residual sum of squares) can be an exact zero in one program and rounding residue (around 1e-31) in the other, or different residue in each; statistics formed from it, and which caution fires, can then differ.
-- A bootstrap or randomization-inference replication whose covariance sits at Stata's `ereturn post` screen can fail in one program and complete in the other; the replication counts and the statistics built from them then differ.
-- Where Stata approximates (some `margins` Jacobians; `reghdfe` with absorbed slopes, as in `fe(i#c.t)`, or on a nearly exact fit) the port computes exactly, so variances can differ by up to about 2e-4 relative; `e(F)` can differ where the regression's covariance is nearly singular.
+- A covariance that sits at Stata's `ereturn post` screen (coefficients whose variances are zero, or whose correlation is one, in exact arithmetic) can be refused in one program and posted in the other, as rounding decides. A bootstrap or randomization-inference replication then fails in one program and completes in the other, and the replication counts and the statistics built from them differ; in the run itself, one program reports standard errors and the other reports none.
+- Stata also reports no standard errors (its caution of a degenerate variance-covariance matrix) when rounding leaves the two triangles of `reghdfe`'s clustered covariance unequal beyond about 1e-8, which happens on ill-conditioned designs such as `lattice()` with `contreatpoly(3)`, or two nearly identical controls. The port reports the standard errors.
+- Where Stata approximates (some `margins` Jacobians; `reghdfe` with absorbed slopes, as in `fe(i#c.t)` or `woolcontrols()`, or on a nearly exact fit) the port computes exactly, so variances can differ by up to about 2e-4 relative, and estimates too where absorbed slopes are nearly collinear; `e(F)` and `e(chi2)` can differ where the regression's covariance is nearly singular.
+- With `contreatpoly()` above 1 in a linear model, Stata absorbs the dose controls unless `ccnoabsorb` is given. Stata wooldid 1.4.3 and earlier could solve them inexactly, most often with `lattice()`, and its estimates could then differ from the port's by any amount, with or without a caution. Stata wooldid 2.0 hands `reghdfe` the `byTreated`, `byTtre`, `byCohort` and `byTime` controls on a dose standardised within each group, which `reghdfe` solves accurately; the port solves the absorbed part exactly from the dose as given. What remains is a dose far from zero relative to its spread: the powers of the dose are then nearly collinear, each program drops terms by its own numerical screen, with `ccnoabsorb` too, and the estimates can differ. At ordinary doses the two programs' estimates under `ccnoabsorb` agree.
+- With `contreat()` (except under `untreatedZero`, or when `fe()` or `controls()` names the dose), both programs check the fit for treated cohort-period cells that lost a dose term their rows identify and for pooled dose terms the regression kept, and refuse the observed fit with r(322) if either occurs. The observed fit receives a caution under `safety(off)` or `contreatwithin`. A bootstrap, jackknife or randomization refit that fails this check is excluded even under those settings. This problem usually arises when the dose has a large mean relative to its variance within cells. Each program reads its own fit, so one can refuse where the other runs: Stata's regression can keep pooled dose terms that the port's drops, and on such a design Stata refuses and the port runs.
+- Both programs caution once about small dose units before the observed fit, even under `safety(off)`. Let M be the maximum absolute dose after sample restrictions and cell drops, and p the degree (default 1). The caution fires when M is positive and M^p is at most 1e-6. The programs leave units unchanged. In tests with very small doses, the Python fit was stable across changes of units, while Stata sometimes retained different dose terms or failed to converge. Stata's separate rank checks can stop the fit with r(322). Under `safety(off)`, even a completed fit can give unreliable AMEs. Consider changing units manually. If you multiply the dose by K > 0, multiply the ordinary AME and its standard error by K to return to the original units.
+- The degrees of freedom of those absorbed dose slopes are `reghdfe`'s count on the standardised columns (a slope is counted in each group where its column is not zero), in Stata wooldid 2.0 and in the port alike. Against 1.4.3 the count differs in three cases. A group whose dose takes two values of equal weight has one slope fewer under `contreatpoly(2)` or `contreatpoly(3)`: the square of the dose adds nothing there, and 1.4.3 counted it (standard errors that were too large, by 2% and by 14% in two designs with two rows per group). A dose of very small magnitude no longer leaves slopes uncounted. And where the regression drops rows after the columns are built (singletons, separated observations under `poisson`) and a group keeps only rows with a dose of zero, that group's slopes are counted though they are not identified, which 1.4.3 did not do. The count is not a rank: a group whose dose takes two values of unequal weight is counted in full, as in 1.4.3. The standardization treats a group as flat if its dose is constant or its weighted standard deviation is at most 1e-12 times the largest absolute dose within that group. The separate reference-sample checks retain their own tolerance.
+- Under `poisson`, on outcomes that are nearly all zero, the estimation samples can differ. `ppmlhdfe`'s search for separated observations stops by one of two rules or at its iteration limit. Its second rule can drop observations that are not separated. The port drops them only when a further check confirms that they are separated, and otherwise searches on. If that search then reaches the limit, a linear program decides on small problems (at most 20,000 nonzero entries in the regressors and the absorbed terms). On larger ones, and where the program's answer does not pass a check of its own, every observation is kept. The program's solver works to tolerances: a regressor with values a millionth the size of its largest takes no part in the program, and on such data the sample can also depend on the versions of scipy and numpy. The first rule, which can also drop observations that are not separated, is the same in both programs. So is the limit when the second rule has not fired, at which every observation is kept, separated ones too. But the port solves each step exactly, so the two programs can stop at different steps. The number of observations, the count in the caution on excluded observations and the estimates then differ.
+- Under `poisson`, `ppmlhdfe` can stop short of convergence at the default `regtol()`, most on sparse data, with differences of up to about 1e-4 that vanish at `regtol(12)`.
+- `makecfxplotsbysg` completes when a subgroup has no treated observations at one of the plotted relative periods, with empty matrices for it; Stata stops with r(461).
 - Effects are computed over the observations without Stata's cell collapse: `nofastcollapse` changes nothing, and `e(wdid_fcol)`, `e(wdid_fcskip)` and `e(wdid_fcncell)` are not posted.
 - `res.summary()` prints the run's cautions and notes after the tables; Stata prints them as they arise, before its results.
-- An `if` condition comparing a string variable with a quoted string that contains a blank (`if lab == "c 1"`) runs here; Stata refuses it with r(109).
+- Malformed input can be refused under another text, and sometimes another return code, than Stata's (an invalid `if` expression or weight, a path in `saveplots()`), and some spellings are read differently: `cluster((id))` is refused here and runs in Stata, a quoted name in the variable list (`wooldid "y" ...`) runs here and is refused in Stata, and Stata accepts the uncommon factor prefix in `fe(ib(1)i.g#c.z)` while the port refuses it.
+- In `regexm()` and `ustrregexm()` some patterns are refused (r(198)) where Stata gives a value: in `ustrregexm()` the classes `[:alpha:]`, `[:alnum:]`, `[:upper:]`, `[:lower:]`, `[:graph:]`, `[:print:]` and `[:word:]`, a set inside a set and the set operations `&&` and `--`; in `regexm()` `[.a.]`, `[=a=]` and `[[:<:]]`; in both a class beside `-` in a set. A few results differ: on text with a line break or another control character (`.`, `^`, `$`, `\s`), for `\w` on combining marks, and for patterns Stata takes as invalid and Python reads (`a{,2}`, `[a-c-e]`). Atomic groups, possessive quantifiers and a flag in mid-pattern depend on the Python version, and a pattern with nested repeats, such as `(a+)+$`, can take very long. `ustrlower()` and `ustrupper()` follow Python's Unicode version, which differs from Stata 19's on letters added to Unicode since version 13.
+- An `if` condition is evaluated once, on the data as given, as in Stata wooldid 2.0. Python uses Stata's default single-precision storage for the result. For a numeric flag very close to 1, `if flag == 1` compares the original values before the result is stored. Stata wooldid 1.4.3 and earlier evaluated the typed condition again on each bootstrap resample (`bootstrap(standard)` with estimands other than `att`), so a condition that depends on the row number (`_n`) gave different standard errors there. They also refused a condition with a quoted string that contains a blank, a bracket or brace, or one of `- + * / < > & | ^ , =` (`if lab == "c 1"`), or ignored it when the string was written first.
+- A weight written as a product, such as `[aw=w*2]`, is refused. Stata refuses it too unless exactly one variable matches it as a name pattern (`w2`). It then weights the regression by that variable and the rest of the command (the summary statistics, the averaging of the effects) by the product. The same holds for `[aw=_n]` beside a variable that `_n` abbreviates.
 - `update` is not available (r(198)); update the package with pip.
 
 ## Citations

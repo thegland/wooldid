@@ -120,7 +120,9 @@ def refit(
         if_values=if_values,
         cmdline="",
         log=MessageLog(quiet=True),
+        observed_log=run.log,
         repmode=True,
+        column_texts=run.column_texts,
     )
     res = run_estimation(rep)
     return (res, rep) if return_run else res

@@ -1,4 +1,4 @@
-"""Wooldridge covariate terms and the earlier coarse-control compatibility API.
+"""Regular controls, Wooldridge covariate terms and the earlier coarse-control compatibility API.
 
 ``wool_controls`` implements the current ``woolcontrols()`` layouts, including
 cohort and period slopes, centred cell slopes and final-sample recentering.
@@ -39,14 +39,73 @@ terms.
 
 from __future__ import annotations
 
+from collections import Counter
 from typing import Dict, List
 
 import numpy as np
 
+from ._errors import WooldidError
 from ._fv import Design, parse_terms, term_variables
 from ._prep import by_max, by_min, by_sum
+from ._syntax import split_words
 
-__all__ = ["coarse_controls", "wool_controls", "wool_absorb", "wool_refit", "wool_screen", "cell_slope_varies"]
+__all__ = [
+    "control_screen", "coarse_controls", "wool_controls", "wool_absorb",
+    "wool_refit", "wool_screen", "cell_slope_varies",
+]
+
+
+def control_screen(run) -> None:
+    """Flag omission of a standalone continuous control by the final regression.
+
+    Read the expanded controls one word at a time. The design merges duplicates,
+    and the main effect from i.g##c.x looks just like a standalone x there.
+    """
+    if not run.omitted.any():
+        return
+    o = run.o
+    excluded = set(term_variables(o.fe or ""))
+    excluded.update(o.woolcontrols.split())
+    excluded.add(o.contreat)
+    plain = Counter()
+    for word in split_words(o.controls):
+        for term in parse_terms(word, keep_omitted=True):
+            f = term.factors[0]
+            if len(term.factors) == 1 and f.kind == "c" and not f.omit:
+                plain[f.var] += 1
+            else:
+                excluded.update(part.var for part in term.factors)
+
+    omitted = {name for name, drop in zip(run.design.names, run.omitted) if drop}
+    omitted.difference_update(name for name, drop in zip(run.design.names, run.omitted) if not drop)
+    lost = [
+        name for name, count in plain.items()
+        if count == 1 and name not in excluded and run.user_name(name) in omitted
+    ]
+    if not lost:
+        return
+    names = " ".join(lost)
+    observed = "the regression omitted the following from controls(): "
+    if run.repmode:
+        # Give one notice on the observed log, naming the first affected draw's
+        # controls, unless we already reported an omission in the original fit.
+        replicated = "a replication omitted the following from controls(): "
+        prefixes = ("Caution: " + observed, "Caution: " + replicated)
+        if not any(m.startswith(prefixes) for m in run.observed_log.messages):
+            run.observed_log.caution(
+                f"Caution: {replicated}{names}. Check for collinearity and consider centering the affected controls."
+            )
+        if run.safetyinput != "off":
+            raise WooldidError("", rc=322)
+        return
+    text = (
+        f"{observed}{names}. "
+        "This can reflect collinearity or a large level relative to variation within the fixed effects. "
+        "If the omission is unexpected, consider centering the affected controls."
+    )
+    if run.safetyinput != "off":
+        raise WooldidError("Error: " + text, rc=322)
+    run.log.caution("Caution: " + text)
 
 
 def _varying_levels(values, groups, sample):
@@ -152,25 +211,41 @@ def wool_controls(run):
 def wool_absorb(run, sample):
     """Preserve raw absorb-entry semantics, including intercept/slope DOF counts."""
     from ._fv import absorb_terms
-    from ._hdfe import AbsorbTerm, factorize
+    from ._hdfe import AbsorbTerm, factorize, level_standardised
 
     specs = run.wool_absorb_specs
     joined = getattr(run, "absorb_joined", ())
+    counts = getattr(run, "absorb_counts", None)
     if not specs:
-        return absorb_terms(run.absorb_varlist(), run.vars, sample, joined=joined)
+        return absorb_terms(run.absorb_varlist(), run.vars, sample, joined=joined, counts=counts)
 
     def build(spec):
         group, names, intercept = spec
         codes, levels = factorize(run.vars[group][sample])
         slopes = np.column_stack([run.vars[n][sample] for n in names]) if names else None
         if run.o.poisson and len(names) > 1:
-            return [AbsorbTerm(codes, levels, slopes[:, j:j + 1], intercept and j == 0, group)
-                    for j in range(len(names))]
+            # the Stata command gives ppmlhdfe one term per slope, and where the first holds
+            # the group intercepts it writes each later slope on the control standardised
+            # inside the groups (on the rows of the first fit, not rebuilt for a refit).
+            # the fit is the same; the degrees-of-freedom count reads those columns
+            out = []
+            for j, n in enumerate(names):
+                count = None
+                if intercept and j > 0:
+                    m = run.ifvar
+                    x = np.asarray(run.vars[n], dtype=np.float64)[m]
+                    cutoff = 1e-5 * float(np.std(x, ddof=1)) if x.size > 1 else 0.0
+                    by, _ = factorize(run.vars[group][m])
+                    full = np.full(run.n, np.nan)
+                    full[m] = level_standardised(x, by, run.w[m], 1, cutoff if np.isfinite(cutoff) else 0.0)[:, 0]
+                    count = full[sample]
+                out.append(AbsorbTerm(codes, levels, slopes[:, j:j + 1], intercept and j == 0, group, count_slopes=count))
+            return out
         return [AbsorbTerm(codes, levels, slopes, intercept, group)]
 
     out = build(specs[0]) + build(specs[1])
     extra = " ".join(([run.user_term(run.o.fe)] if run.o.fe else []) + run.absorb_extra)
-    out.extend(absorb_terms(extra, run.vars, sample, joined=joined))
+    out.extend(absorb_terms(extra, run.vars, sample, joined=joined, counts=counts))
     for spec in specs[2:]:
         out.extend(build(spec))
     # _entries must not reinterpret only part of this list: preserve each existing

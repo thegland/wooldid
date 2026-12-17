@@ -16,7 +16,7 @@ from __future__ import annotations
 import re
 from collections import OrderedDict
 from types import SimpleNamespace
-from typing import Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 import pandas as pd
@@ -26,7 +26,7 @@ from scipy import stats
 from . import _prep
 from ._engine import EngineFit, EngineSpec
 from ._errors import MessageLog, WooldidError
-from ._expr import evaluate, infinite_error, numeric_column
+from ._expr import evaluate, infinite_error, names_column, numeric_column, plain_name
 from ._fv import Design, absorb_terms, format_level, parse_terms, term_variables
 from ._prep import by_sum, n_groups, tag_first
 from .results import WooldidResults
@@ -139,10 +139,17 @@ class Run:
         if_values: Optional[np.ndarray] = None,
         cmdline: str = "",
         log: Optional[MessageLog] = None,
+        observed_log: Optional[MessageLog] = None,
         repmode: bool = False,
+        column_texts: Optional[Dict[str, bool]] = None,
     ) -> None:
         self.data = data
         self.n = len(data)
+        # whether the weight and the condition, as typed, name a column (True, or the
+        # column's full name where the text abbreviates it) or are an expression: decided
+        # once, on the observed data, and reused by every replication (whose data carries
+        # columns of the engines' own)
+        self.column_texts: Dict[str, Any] = {} if column_texts is None else column_texts
         self.names = names  # y, i, t, ttre -> column names
         self.o = o
         self.weight_type = weight_type
@@ -150,6 +157,7 @@ class Run:
         self.if_exp = if_exp
         self.cmdline = cmdline
         self.log = log if log is not None else MessageLog()
+        self.observed_log = observed_log if observed_log is not None else self.log
         self.repmode = repmode
         self.safety = o.safety
         self.safetyinput = o.safetyinput
@@ -191,6 +199,9 @@ class Run:
         # groupings of absorb_extra spelled from one i.g##c.(x) term, which the regression
         # command reads as a single absorbed entry of intercepts and slopes
         self.absorb_joined: List[str] = []
+        # for a slope of absorb_extra, the column its degrees of freedom are counted on
+        # when that is not the slope's own: keyed by (grouping variables, slope variable)
+        self.absorb_counts: dict = {}
         self.rows: "OrderedDict[str, np.ndarray]" = OrderedDict()  # main-table rows
         self.es: "OrderedDict[str, dict]" = OrderedDict()  # event-study families
         self.sg_tables: "OrderedDict[str, tuple]" = OrderedDict()
@@ -230,8 +241,13 @@ class Run:
     def expr(self, text: str) -> np.ndarray:
         """A Stata expression evaluated on the data."""
         text = text.strip()
-        if text in self.data.columns:
-            return self.var(text)
+        as_column = self.column_texts.get(text)
+        if as_column is None:
+            as_column = names_column(text, self.data)
+            if not self.repmode:
+                self.column_texts[text] = as_column
+        if as_column:
+            return self.var(text if as_column is True else as_column)
         return evaluate(text, self.data)
 
     def progress(self, text: str) -> None:
@@ -378,11 +394,14 @@ class Run:
         parentheses) goes through.  The sample has been built from the expression's
         values by then, so the sample checks come first, as in the Stata command.
         """
-        text = (self.weight_exp or "").strip()
-        if text.startswith("(") and text.endswith(")"):
-            text = text[1:-1].strip()
-        if text in self.data.columns:
+        text = typed = (self.weight_exp or "").strip()
+        if self.column_texts.get(text) or names_column(text, self.data):
             return
+        if text.startswith("(") and text.endswith(")"):
+            # a name in parentheses; a column only Python can name is read by its whole name
+            text = text[1:-1].strip()
+            if plain_name(text) and text in self.data.columns:
+                return
 
         def refuse(message: str, rc: int) -> None:
             raise WooldidError("invalid syntax" if self.o.poisson else message, rc=rc)
@@ -390,6 +409,7 @@ class Run:
         if re.match(r"^[A-Za-z_]\w*\s*\(", text):
             refuse("factor-variable and time-series operators not allowed", 101)
         found: List[str] = []
+        wild = False
         pos = 0
         while pos < len(text):
             if text[pos].isspace():
@@ -397,26 +417,46 @@ class Run:
                 continue
             piece = re.match(r"[\w*?~]+", text[pos:])
             if piece is None:
-                refuse(f"{text[pos]} invalid name", 198)
+                lead = re.match(r"\.\w*", text[pos:])  # .5
+                refuse(f"{lead.group(0) if lead else text[pos]} invalid name", 198)
             token = piece.group(0)
+            if token[0].isdigit() and not re.search(r"[*?~]", token):
+                # a name cannot start with a digit, and 1.5 reads as a factor-variable operator
+                if text[pos + len(token):pos + len(token) + 1] == ".":
+                    refuse("factor-variable and time-series operators not allowed", 101)
+                refuse(f"{token} invalid name", 198)
             pos += len(token)
             if re.search(r"[*?~]", token):
                 pattern = re.compile("^" + re.escape(token).replace(r"\*", ".*").replace(r"\?", ".").replace("~", ".*") + "$")
-                names = [c for c in self.data.columns if pattern.match(str(c))]
+                # only a column named as Stata names variables can be matched or abbreviated
+                names = [c for c in self.data.columns if plain_name(c) and pattern.match(c)]
+                wild = True
             else:
-                names = [token] if token in self.data.columns else []
+                names = [token] if plain_name(token) and token in self.data.columns else []
                 if not names:
                     from ._syntax import _ALLOW_VARIABLE_ABBREVIATIONS
 
                     if _ALLOW_VARIABLE_ABBREVIATIONS:
-                        names = [c for c in self.data.columns if str(c).startswith(token)]
+                        names = [c for c in self.data.columns if plain_name(c) and c.startswith(token)]
                         if len(names) > 1:
                             refuse(f"{token} ambiguous abbreviation", 111)
+                        if token in ("_n", "_N"):
+                            # the row number and the row count are never short for a variable
+                            names = []
             if not names:
                 refuse(f"variable {token} not found", 111)
             found += names
         if len(found) != 1:
             refuse("too many variables specified", 103)
+        if wild:
+            # one column matches the pattern (w*2 and a column w2).  The Stata command then
+            # weights the regression by that column and everything else by the expression's
+            # value (w times 2), which is no estimator; the weight is refused here as it is
+            # where no column matches
+            refuse(f"variable {text} not found", 111)
+        if not self.repmode:
+            # the column the text names or abbreviates, for the replications
+            self.column_texts[typed] = found[0]
 
     def fit_model(self) -> None:
         o = self.o
@@ -510,6 +550,7 @@ class Run:
         self.reg_head[at:at] = moved
         self.absorb_extra = []
         self.absorb_joined = []
+        self.absorb_counts = {}
 
     def _fit_once(self) -> Tuple[EngineFit, np.ndarray]:
         """Build the design from the current term lists and fit the regression; returns
@@ -534,7 +575,9 @@ class Run:
             from ._controls import wool_absorb
             absorb = wool_absorb(self, samp)
         else:
-            absorb = absorb_terms(self.absorb_varlist(), self.vars, samp, joined=self.absorb_joined)
+            absorb = absorb_terms(
+                self.absorb_varlist(), self.vars, samp, joined=self.absorb_joined, counts=self.absorb_counts
+            )
         # the regression command removes singleton groups (and, under poisson, groups
         # with an all-zero outcome) before it expands the factor variables, so the
         # model's columns are those of the rows that remain
@@ -888,6 +931,19 @@ class Run:
         vals = dose[cell]
         return bool(vals.min() == 0 and vals.max() == 0)
 
+    def _dose_in_user_terms(self) -> bool:
+        """Whether fe() or controls() carries a term on the dose (``fe(i#t#c.dose)``).  Such
+        a term can take the treated cells' dose terms out of the fit by construction, so
+        the dose-term screen does not read the fit."""
+        o = self.o
+        # the options hold the user's own spelling, not the model's alias for the column
+        names = {o.contreat, self.user_name(o.contreat)}
+        for word in f"{o.fe or ''} {o.controls or ''}".replace("#", " ").split():
+            word = word.replace("(", "").replace(")", "")
+            if word.rsplit(".", 1)[-1] in names:
+                return True
+        return False
+
     def collinearity_screen(self) -> None:
         """Screens for treated-cell terms the regression dropped (wooldid_ccscreen).
 
@@ -900,9 +956,30 @@ class Run:
         ``interactivecontrols()`` a control whose every cell slope was dropped is named.
         """
         o = self.o
+        current = bool(getattr(o, "current_syntax", False))
+        # the dose-term screen reads the fit first; the loop below leaves the dose terms
+        # of the cells it names to its message (under verbose the loop lists them as
+        # before).  The message follows every refusal here and the woolcontrols() screen:
+        # run_estimation issues it from dose_found
+        found = None
+        self.dose_found = None
+        if (
+            current
+            and o.contreat
+            and o.contreatcontrols != "untreatedZero"
+            and not self._dose_in_user_terms()
+        ):
+            found = _feature("_contreat", "dose_drop", "contreat()")(self)
+            # A draw can lose a dose term even when the observed fit was sound.
+            # Each engine handles a failed fit and reports its count, including
+            # under safety(off).  Only the observed run issues the full message.
+            short, _, pooled = found
+            if self.repmode and (short or pooled):
+                raise WooldidError("", rc=322)
+        named = set(found[1]) if (found and not o.verbose) else set()
+        self.dose_found = found
         if not self.omitted.any():
             return
-        current = bool(getattr(o, "current_syntax", False))
         ivar, tvar = self.names["i"], self.names["t"]
         cautions = 0
         n_uz = 0
@@ -1005,6 +1082,8 @@ class Run:
                 # a dose slope in a cell whose dose is zero throughout is a structurally
                 # zero column, not a rank failure
                 if dose and not np.any(rows & self.esamp & (self.var(o.contreat) != 0)):
+                    continue
+                if dose and (cell_i, cell_t) in named:
                     continue
                 if o.lattice and not o.verbose:
                     continue
@@ -1559,6 +1638,10 @@ def run_estimation(run: Run) -> WooldidResults:
     run.collinearity_screen()
     if getattr(o, "woolcontrols", ""):
         _feature("_controls", "wool_screen", "woolcontrols()")(run)
+    if getattr(run, "dose_found", None):
+        _feature("_contreat", "dose_drop_say", "contreat()")(run, run.dose_found)
+    if o.controls and getattr(o, "current_syntax", False):
+        _feature("_controls", "control_screen", "controls()")(run)
     run.masks()
     if o.gteffects:
         _feature("_gteffects", "compute", "gteffects")(run)
