@@ -165,7 +165,7 @@ missing value.
 - subgroups(_variable_) - variable whose levels specify subgroups for which estimates are to be produced
 
 #### Controls and Fixed Effects:
-- controls(_fv varlist_) - specify control variables. An omitted standalone numeric control raises `WooldidError` with code 322. Check for collinearity and consider centering the control if the omission is unexpected. Explicit `safety(off)` keeps the fitted model with a caution. The check skips factor terms, explicit omissions, repeated names and variables also used in interactions, `fe()`, `contreat()` or `woolcontrols()`. Affected replications fail by default. Under `safety(off)` that omission alone does not cause failure. If the omission first occurs during resampling, one caution names the controls in the first affected fit.
+- controls(_fv varlist_) - specify control variables. If the regression omits a standalone numeric control, wooldid names it in a `WooldidWarning` and continues estimation, even with `safety(on)`. If the omission is unexpected, check for collinearity and consider centering the control. The check skips factor terms, explicit omissions, repeated names and variables also used in interactions, `fe()`, `contreat()` or `woolcontrols()`. The omission alone does not cause a bootstrap, jackknife or randomization fit to fail. If it occurs only during resampling, wooldid issues one caution naming the controls omitted in the first affected fit.
 - fe(_fv varlist_) - specify additional fixed effects
 - timetrends - include cohort-specific time trends, and make adjustments to estimation process and identification checks to accommodate these trends
 - woolcontrols(_varlist_[, noabsorb]) - implements the specified controls following Wooldridge (2025): for each control x specified, includes cohort i X x interaction terms, period t X x interaction terms, and interactions between the indicators for all non-reference-period cohort-period cells and a version of x that has been de-meaned within i-t cells; if suboption noabsorb is specified, all are placed in the main regression statement. Requires coarse cohorts (many observations per cohort-period)
@@ -337,10 +337,11 @@ standardises the absorbed `woolcontrols()` slopes after the first. Python solves
 for these terms using the original variables and counts absorbed degrees of freedom
 using the standardised columns.
 
-Both programs also check `fe()` syntax, omitted standalone controls and the scale
-and identification of dose terms. Each program checks its own regression fit.
-Differences in which terms the regression retains can affect whether a fit passes
-or which replications contribute to inference. The next section describes these cases.
+Both programs also check `fe()` syntax and warn if the regression omits a
+standalone numeric control. Both check the scale and identification of dose
+terms using their own regression fits. Differences in which dose terms the
+programs retain can affect whether a fit passes or which replications contribute
+to inference. The next section describes these cases.
 
 ## Differences from Stata
 
