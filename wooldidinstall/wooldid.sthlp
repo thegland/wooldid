@@ -58,7 +58,7 @@ of Wooldridge (2025)-style controls, and a number of other minor features.
 Additionally, program speed has been substantially
 improved, a number of bugs have been fixed, {it:wooldid}'s ability to identify
 multicollinearity problems and other errors has increased, and estimation of
-heteroskedasticity robust SEs is now the {it:wooldid} default.  {p_end}
+heteroskedasticity-robust SEs is now the {it:wooldid} default.  {p_end}
 
 
 {marker syntax}{...}
@@ -756,7 +756,7 @@ partial out genuine treatment effects for some group, threatening identification
 specification as controls, without any modification. {p_end}
 
 {phang}{opt fe()}: Specify categorical fixed effects, interactions of categorical variables,
-or group-specific slopes such as {cmd:i.x#c.x2}. Note: categorical-continuous interactions 
+or group-specific slopes such as {cmd:i.x#c.x2}. Note: categorical-continuous interactions
 must be specified using '#' notation rather than '##' notation, and may not involve
 interactions with multiple continuous variables. For numerical stability,
 consider placing categorical-continuous interactions in {opt controls()} and/or
@@ -826,7 +826,7 @@ cohort, period, etc. Not available with continuous treatments. {p_end}
 
 {phang}{opt safety(string)}: When {it:safety(off)} is not explicitly specified, {it:wooldid} will
 tend to halt estimation when it is likely to yield unreliable estimates - for example,
-when key variables have been dropped from the regression specification for multicollinearity or other 
+when key variables have been dropped from the regression specification for multicollinearity or other
 reasons. Specifying {it:safety(off)} overrides some of these checks, especially those for problems
 of ambiguous severity. {p_end}
 
