@@ -13,7 +13,7 @@ This program offers a suite of tools in Stata for implementing difference-in-dif
 
 A Python implementation of wooldid is also available in [wooldidpython/](wooldidpython/). See its [README](wooldidpython/README.md) for more information. It should match wooldid's Stata output in almost all cases, but is less extensively tested than the Stata version of the program.
 
-<ins>Summary of Changes Since First Release:</ins> wooldid version 2.0 introduces bootstrap inference, randomization inference, simultaneous band estimation for event study plots, an improved pre-trend testing suite, automated implementation of Wooldridge (2025)-style controls, and a number of other minor features.  Additionally, program speed has been substantially improved, a number of bugs have been fixed, wooldid's ability to identify multicollinearity problems and other errors has increased, and estimation of heteroskedasticity robust SEs is now the wooldid default.
+<ins>Summary of Changes Since First Release:</ins> wooldid version 2.0 introduces bootstrap inference, randomization inference, simultaneous band estimation for event study plots, an improved pre-trend testing suite, automated implementation of Wooldridge (2025)-style controls, and a number of other minor features. Additionally, program speed has been substantially improved, a number of bugs have been fixed, wooldid's ability to identify multicollinearity problems and other errors has increased, and estimation of heteroskedasticity-robust SEs is now the wooldid default.
 
 
 &nbsp;
