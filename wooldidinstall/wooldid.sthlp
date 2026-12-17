@@ -51,6 +51,15 @@ simultaneous bands, and Ibragimov and Muller (2010) style cluster-robust inferen
 {it:wooldid, update} will cause this program to update itself using the materials
 at this link. {p_end}
 
+{pstd}{ul:Update Changelog:} {it:wooldid} version 2.0 introduces bootstrap inference,
+randomization inference, simultaneous band estimation for event study plots,
+an improved pre-trend testing suite {it:pretrendtest()}, automated implementation
+of Wooldridge (2025)-style controls, and a number of other minor features.
+Additionally, program speed has been substantially
+improved, a number of bugs have been fixed, {it:wooldid}'s ability to identify
+multicollinearity problems and other errors has increased, and estimation of
+heteroskedasticity robust SEs is now the {it:wooldid} default.  {p_end}
+
 
 {marker syntax}{...}
 {title:Syntax}
@@ -583,17 +592,7 @@ sample, as well as y and contreat variables that are not sparsely distributed. N
 {it:poisson}, yields regular elasticities rather than semielasticities. {p_end}
 
 {phang}{opt contreatp:oly(integer)}: Includes polynomial terms in {it:contreat} of the specified
-degree.  {p_end}
-
-{pmore}Very small doses or powers of the dose can make estimates and standard errors
-unreliable. Let M be the largest absolute dose among eligible observations after sample
-restrictions and cell drops, and p the polynomial degree (default 1). When M is positive
-and M^p is at most 1e-6, {it:wooldid} prints a caution before estimation, even under
-{cmd:safety(off)}. This rule of thumb can miss problems confined to particular cells.
-Consider using units that give larger numerical values. For example, multiplying the dose
-by 1,000 makes the ordinary AME and its standard error apply to one thousandth of the
-original unit. Multiply both by 1,000 to express them per original unit. {it:wooldid}
-leaves the units unchanged. {p_end}
+degree. {p_end}
 
 {phang}{opt lattice(latticevar OR latticetype latticenum)}: Specifies a lattice variable, a variable
 specifying groups of observations across which the effect of {it:contreat} is
@@ -756,27 +755,12 @@ partial out genuine treatment effects for some group, threatening identification
 {phang}{opt control:s()}: The contents of this option are passed directly into the regression
 specification as controls, without any modification. {p_end}
 
-{pmore}If {cmd:reghdfe} or {cmd:ppmlhdfe} marks a standalone control such as {cmd:x}
-or {cmd:c.x} as omitted, {it:wooldid} names it and stops with {cmd:r(322)}.
-The control may be redundant, or its level may be large relative to its variation
-within the fixed effects. If the omission is unexpected, consider centering the control
-first. Explicit {cmd:safety(off)} changes this error to a caution and leaves the
-regression's omission in place. The check skips factor levels, interactions, explicit
-omissions, repeated names and variables also used in interactions, {opt fe()},
-{opt woolcontrols()} or {opt contreat()}. {p_end}
-
 {phang}{opt fe()}: Specify categorical fixed effects, interactions of categorical variables,
-or group-specific slopes such as {cmd:i.x#c.x2}. Each interaction may contain at most one
-continuous variable. Use {cmd:i.x#c.(x2 x3)} for two separate slopes. To interact a group
-with the product of two continuous variables, use {cmd:controls(i.x#c.x2#c.x3)} or
-generate the product first. {cmd:fe(i.x##c.x2)} is invalid. To include both group
-intercepts and slopes, specify {cmd:fe(i.x i.x#c.x2)}. {p_end}
-
-{pmore}For numerical stability, consider placing categorical-continuous interactions in
-{opt controls()}. If using {cmd:i.x#c.x2} type fixed effects, estimate stability is improved
-by centering the continuous control variable within the interaction groups first.
-This preserves the model when it already includes the group intercepts. Without those
-intercepts, centering can change the model. {p_end}
+or group-specific slopes such as {cmd:i.x#c.x2}. Note: categorical-continuous interactions 
+must be specified using '#' notation rather than '##' notation, and may not involve 
+multiple interactions with multiple continuous variables. For numerical stability, 
+consider placing categorical-continuous interactions in {opt controls()} and/or 
+centering continuous control variables within the groups they are interacted with. {p_end}
 
 {phang}{opt timetrend:s}: Control for cohort-specific time trends in the regression (i.e., for
 i.i#c.t). Importantly, this option is required for heterogeneous time trend controls to work,
@@ -848,16 +832,8 @@ multicollinearity, as may occur if one's fixed effects or continuous treatment c
 partial out one of the main effects. Identification failures of this sort will generally be
 detected,
 though not necessarily when the problem concerns continuous treatments being analyzed with a lattice
-or with polynomial terms. A bootstrap, jackknife or randomization fit that fails the
-continuous treatment multicollinearity check is excluded even under {it:safety(off)}.
-This check looks for missing dose terms in cells with sufficient dose variation and for
-retained pooled dose terms that duplicate the requested dose controls. It does not apply
-under {it:untreatedZero} or when {opt fe()} or {opt controls()} names the dose. {p_end}
+or with polynomial terms.   {p_end}
 
-{pmore}A replication that omits a standalone control fails this separate check by
-default. With explicit {cmd:safety(off)}, the omission alone does not exclude the
-replication. If the omission occurs only in replications, {it:wooldid} names the
-controls omitted in the first affected fit once after the loop. {p_end}
 
 
 {marker output}{...}
