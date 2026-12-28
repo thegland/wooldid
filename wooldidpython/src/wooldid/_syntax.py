@@ -444,8 +444,10 @@ def check_whole_name(value: Any, data, carry: bool = False, option: Optional[str
 _TS_OP = re.compile(r"^(?:[lfds]\d*|[lfds]\(.*\))$")
 # a factor-variable operator: c, or Stata's i/b/o/n letters with levels and
 # parenthesized lists (i, ib2, ibn, 2b, 2bn, io2, i(1 2), ib(last), ...)
-_FACTOR_OP = re.compile(r"^(?:c|(?:[ibon]|-?\d+|\([^()]*\))+)$")
-_OPERATOR = re.compile(r"((?:[A-Za-z]|-?\d+|\([^()]*\))+)\.(.*)$", re.S)
+# The outer repetition already handles multi-digit levels. Match one digit
+# at a time so a failed match cannot backtrack over every split of a level.
+_FACTOR_OP = re.compile(r"^(?:c|(?:[ibon]|-?\d|\([^()]*\))+)$")
+_OPERATOR = re.compile(r"((?:[A-Za-z]|-?\d|\([^()]*\))+)\.(.*)$", re.S)
 
 
 def _invalid(text: str, suffix: str) -> WooldidError:
